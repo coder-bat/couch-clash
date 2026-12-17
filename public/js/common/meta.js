@@ -1,0 +1,72 @@
+// Game catalogue + hand-drawn neon pictograms (no stock icon sets).
+export const GAMES = {
+  scribble: { name: 'SCRIBBLE SHOWDOWN', lines: ['SCRIBBLE', 'SHOWDOWN'], c1: '#FFE600', c2: '#FF2E88', music: 'scribble', tag: 'One artist draws. Thirteen detectives race to guess.',
+    how: [['pen', 'The artist secretly gets a word and draws it on their phone'], ['eye', 'The drawing appears live on the TV'], ['type', 'Type your guess. Faster guesses score more']] },
+  tug: { name: 'TUG WARS', lines: ['TUG', 'WARS'], c1: '#00E5FF', c2: '#FF2E88', music: 'tug', tag: 'Team Volt vs Team Blaze. One glowing rope. Tap for your life.',
+    how: [['team', 'You get split into two teams of seven'], ['tap', 'Hammer your button as fast as you can'], ['rope', 'Drag the rope over your line. Best of three']] },
+  zoomies: { name: 'ZOOMIES', lines: ['ZOOMIES'], c1: '#B6FF00', c2: '#FF8A00', music: 'zoomies', tag: 'Fourteen pups. One track. Absolute chaos.',
+    how: [['tap', 'Tap anywhere on your phone to run'], ['swipe', 'Swipe up (or hit JUMP) to leap the hurdles'], ['flag', 'First across the line wins. Two races']] },
+  boom: { name: 'TICK TICK BOOM', lines: ['TICK TICK', 'BOOM'], c1: '#FF4D4D', c2: '#FFB000', music: 'boom', tag: 'Name a thing to pass the bomb. Don’t be holding it.',
+    how: [['bomb', 'Get the bomb and your phone shows a category'], ['type', 'Type something that fits to pass it on'], ['boom', 'Holding it when it blows? You’re out']] },
+};
+export const ORDER = ['scribble', 'tug', 'zoomies', 'boom'];
+
+const S = (c, inner) => `<svg viewBox="0 0 100 100" fill="none" stroke="${c}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" style="filter:drop-shadow(0 0 6px ${c})">${inner}</svg>`;
+export const ICON = {
+  pen: (c) => S(c, `<path d="M20 80 L28 58 L66 20 L80 34 L42 72 Z"/><path d="M60 26 L74 40"/><path d="M20 80 L36 76"/><path d="M50 86 Q62 74 74 84 T92 80" stroke-dasharray="2 8"/>`),
+  eye: (c) => S(c, `<path d="M8 50 Q50 10 92 50 Q50 90 8 50 Z"/><circle cx="50" cy="50" r="14"/><circle cx="56" cy="44" r="3" fill="${c}"/>`),
+  type: (c) => S(c, `<rect x="10" y="26" width="80" height="48" rx="10"/><path d="M22 50 L40 50"/><path d="M48 40 L48 60"><animate attributeName="opacity" values="1;0;1" dur="1s" repeatCount="indefinite"/></path><path d="M60 62 L80 62"/>`),
+  team: (c) => S(c, `<circle cx="30" cy="36" r="12"/><path d="M12 74 Q30 50 48 74"/><circle cx="70" cy="36" r="12" stroke="#FF2E88"/><path d="M52 74 Q70 50 88 74" stroke="#FF2E88"/><path d="M50 20 L50 86" stroke-dasharray="4 6" stroke="#fff"/>`),
+  tap: (c) => S(c, `<path d="M42 84 L36 52 Q34 44 42 44 Q48 44 48 52 L48 30 Q48 22 56 22 Q62 22 62 30 L62 50 L74 52 Q84 54 82 64 L78 84"/><circle cx="55" cy="22" r="18" opacity=".5"><animate attributeName="r" values="10;24;10" dur="1.1s" repeatCount="indefinite"/></circle>`),
+  rope: (c) => S(c, `<path d="M6 50 Q28 44 50 50 Q72 56 94 50"/><path d="M50 30 L50 70" stroke="#FFE600"/><circle cx="50" cy="50" r="6" fill="${c}"/><path d="M14 36 L6 50 L14 64 M86 36 L94 50 L86 64"/>`),
+  swipe: (c) => S(c, `<path d="M50 86 L50 22"/><path d="M34 38 L50 22 L66 38"/><path d="M30 70 Q50 56 70 70" opacity=".6"/><path d="M20 86 L32 74 L44 80 L56 66 L68 72 L80 62" stroke="#FFB000"/>`),
+  flag: (c) => S(c, `<path d="M26 90 L26 12"/><path d="M26 14 L80 14 L80 52 L26 52"/><path d="M26 14 h13.5 v9.5 h-13.5z M53 14 h13.5 v9.5 h-13.5z M39.5 23.5 h13.5 v9.5 h-13.5z M66.5 23.5 h13.5 v9.5 h-13.5z M26 33 h13.5 v9.5 h-13.5z M53 33 h13.5 v9.5 h-13.5z M39.5 42.5 h13.5 v9.5 h-13.5z M66.5 42.5 h13.5 v9.5 h-13.5z" fill="${c}" stroke-width="0"/>`),
+  bomb: (c) => S(c, `<circle cx="44" cy="58" r="28"/><path d="M60 34 L68 26"/><path d="M68 26 Q76 14 86 18" stroke="#FFB000"/><circle cx="88" cy="16" r="4" fill="#FFE600" stroke="#FFE600"><animate attributeName="r" values="2;6;2" dur=".5s" repeatCount="indefinite"/></circle><path d="M32 46 Q36 40 42 40" stroke="#fff"/>`),
+  boom: (c) => S(c, `<path d="M50 8 L58 34 L84 20 L68 44 L94 54 L66 62 L76 90 L52 72 L34 94 L36 66 L8 64 L30 48 L14 24 L40 34 Z"/><circle cx="50" cy="52" r="8" fill="${c}"/>`),
+  crown: (c = '#FFE600') => `<svg viewBox="0 0 100 70"><path d="M8 60 L14 18 L34 40 L50 6 L66 40 L86 18 L92 60 Z" fill="${c}" stroke="#140a2e" stroke-width="5" stroke-linejoin="round"/><circle cx="50" cy="44" r="7" fill="#FF2E88" stroke="#140a2e" stroke-width="3"/></svg>`,
+};
+
+// Shared drawing kit for Scribble Showdown (phone and TV must agree).
+export const INK = ['#16131f', '#ff2e88', '#ff4d4d', '#ff8a00', '#ffd400', '#22c55e', '#00b8ff', '#7c3aed', '#8b5a2b', '#fbf7ea'];
+export const PAPER = '#fbf7ea';
+export const BRUSH = [0.006, 0.013, 0.026, 0.055];
+export const BOARD_ASPECT = 4 / 3;
+// Tick Tick Boom crowd reactions (drawn as neon word bubbles, no emoji).
+export const REACTS = [['HAHA', '#FFE600'], ['OOF', '#FF8A00'], ['RIP', '#A259FF'], ['GULP', '#00E5FF'], ['CLAP', '#B6FF00'], ['NOOO', '#FF2E88']];
+// Zoomies pups: [name, coat, accent, ear (0 floppy, 1 pointy), size, spots]
+export const DOGS = [
+  ['CORGI', '#f0a04b', '#fff3e0', 1, 0.9, 0], ['DALMATIAN', '#f4f4f4', '#1b1b1b', 0, 1.05, 1], ['POODLE', '#f7d6e6', '#ff66b3', 0, 1, 0], ['PUG', '#e8c99a', '#3b2a1e', 0, 0.85, 0],
+  ['HUSKY', '#cfd8e3', '#4a5a70', 1, 1.1, 0], ['DACHSHUND', '#a0522d', '#5c2a12', 0, 0.9, 0], ['BEAGLE', '#d9a066', '#ffffff', 0, 0.95, 1], ['SHIBA', '#ff9a3c', '#fff1dd', 1, 0.95, 0],
+  ['LAB', '#f3d27a', '#c99b2e', 0, 1.1, 0], ['COLLIE', '#2d2d3a', '#ffffff', 1, 1.05, 1], ['CAVOODLE', '#d99a6c', '#8a5532', 0, 0.9, 0], ['GREYHOUND', '#9aa3b5', '#e8ecf5', 0, 1.15, 0],
+  ['FRENCHIE', '#7d7d8c', '#e0e0ea', 1, 0.85, 0], ['KELPIE', '#5a3826', '#d98c4a', 1, 1, 0],
+];
+// Draws one pup facing right at (0,0) = paws on the ground. phase drives the legs.
+export function drawDog(x, d, phase, opts = {}) {
+  const [, coat, acc, ear, size, spots] = d; const s = 26 * size;
+  x.save(); x.scale(size, size);
+  const run = opts.still ? 0 : 1, legA = Math.sin(phase) * 0.7 * run, legB = Math.sin(phase + Math.PI) * 0.7 * run;
+  x.lineCap = 'round'; x.strokeStyle = acc === '#ffffff' || acc === '#fff3e0' ? coat : acc; x.lineWidth = 6;
+  const leg = (lx, a) => { x.beginPath(); x.moveTo(lx, -16); x.lineTo(lx + Math.sin(a) * 12, -2); x.stroke(); };
+  leg(-14, legB); leg(12, legA);
+  // tail
+  x.strokeStyle = coat; x.lineWidth = 6; x.beginPath(); x.moveTo(-22, -26); x.quadraticCurveTo(-34, -40 + Math.sin(phase * 2) * 6, -30, -48); x.stroke();
+  // body
+  x.fillStyle = coat; x.strokeStyle = opts.glow || '#000'; x.lineWidth = 3;
+  x.beginPath(); x.ellipse(0, -26, 26, 13, 0, 0, 7); x.fill(); if (opts.glow) { x.shadowColor = opts.glow; x.shadowBlur = 14; x.stroke(); x.shadowBlur = 0; }
+  if (spots) { x.fillStyle = acc; [[-10, -30, 4], [4, -22, 3.5], [12, -32, 3]].forEach(([a, b, r]) => { x.beginPath(); x.arc(a, b, r, 0, 7); x.fill(); }); }
+  x.strokeStyle = acc === '#ffffff' || acc === '#fff3e0' ? coat : acc; x.lineWidth = 6;
+  leg(-8, legA); leg(18, legB);
+  // head
+  x.fillStyle = coat; x.beginPath(); x.arc(26, -38, 12, 0, 7); x.fill();
+  x.fillStyle = acc; x.beginPath(); x.ellipse(36, -34, 7, 5, 0, 0, 7); x.fill();
+  x.fillStyle = '#111'; x.beginPath(); x.arc(42, -35, 2.6, 0, 7); x.fill();
+  x.beginPath(); x.arc(29, -41, 2.4, 0, 7); x.fill();
+  x.fillStyle = acc === '#ffffff' ? '#c8c8c8' : acc;
+  x.beginPath(); if (ear) { x.moveTo(19, -46); x.lineTo(22, -60); x.lineTo(28, -48); } else { x.ellipse(19, -38, 5, 10, 0.3, 0, 7); } x.fill();
+  if (opts.tongue) { x.fillStyle = '#ff5a8a'; x.beginPath(); x.ellipse(37, -27, 3, 5, 0, 0, 7); x.fill(); }
+  x.restore();
+  return s;
+}
+
+// Emotes players fire from their phone between games; the TV pops a bubble over their critter.
+export const EMOTES = [['HI!', '#00E5FF'], ['LET’S GO', '#B6FF00'], ['HAHA', '#FFE600'], ['BOO', '#FF8A00'], ['GG', '#A259FF'], ['WOW', '#FF66F5'], ['OOF', '#FF4D4D'], ['DANCE', '#00FFA3']];

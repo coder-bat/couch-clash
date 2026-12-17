@@ -1,0 +1,585 @@
+// Couch Clash phone controller: join, lobby, host controls and the four game pads.
+import { connect } from './common/net.js';
+import { sound } from './common/audio.js';
+import { avatarSVG, COLORS, CRITTERS } from './common/avatars.js';
+import { GAMES, ORDER, ICON, INK, BRUSH, REACTS, DOGS, drawDog, EMOTES } from './common/meta.js';
+import { fx, shake, countUp, speedo } from './phone-fx.js';
+
+const $ = (s, r = document) => r.querySelector(s);
+const root = $('#root');
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const qs = new URLSearchParams(location.search);
+const store = { get(k) { try { return localStorage.getItem('cc_' + k); } catch { return null; } }, set(k, v) { try { localStorage.setItem('cc_' + k, v); } catch {} } };
+let pid = store.get('pid'); if (!pid) { pid = 'p' + Math.random().toString(36).slice(2, 12) + Date.now().toString(36); store.set('pid', pid); }
+const buzz = (ms) => { try { navigator.vibrate?.(ms); } catch {} };
+
+let S = null, joined = false, wantJoin = false, err = '', curKey = '', cur = null, menuOpen = false;
+const prof = { code: (qs.get('c') || store.get('code') || '').toUpperCase().slice(0, 4), name: store.get('name') || '', avatar: +(store.get('avatar') ?? Math.floor(Math.random() * 16)) };
+// Auto-rejoin when this phone was already in this room (e.g. after the screen locked).
+if (prof.name && prof.code && (!qs.get('c') || qs.get('c').toUpperCase() === store.get('code'))) wantJoin = true;
+
+const net = connect(onMsg, (st) => $('#pconn').classList.toggle('on', st !== 'open' && joined));
+net.hello = () => (wantJoin ? { t: 'hello', role: 'phone', pid, code: prof.code, name: prof.name, avatar: prof.avatar, color: prof.avatar } : null);
+const send = (o) => net.send(o);
+const input = (o) => send({ t: 'in', ...o });
+const host = (a, extra = {}) => { send({ t: 'host', a, ...extra }); sound.play('select'); };
+
+function onMsg(m) {
+  if (m.t === 'err') { joined = false; wantJoin = false; err = m.k === 'code' ? 'That code doesn’t match the TV. Check the letters on screen.' : m.k === 'full' ? 'This room is full (16 players).' : 'Couldn’t join.'; S = null; render(); return; }
+  if (m.t === 'state') {
+    const first = !joined; S = m.s; joined = true;
+    if (first) { store.set('code', prof.code); store.set('name', S.me.name); store.set('avatar', S.me.avatar); if (S.phase === 'lobby') setTimeout(() => { fx.confetti(70); fx.pop('YOU’RE IN!', fx.w / 2, fx.h * 0.3, '#B6FF00', 44); sound.play('join'); buzz([30, 40, 30]); }, 60); }
+    document.body.style.setProperty('--me', COLORS[S.me.color % 16]);
+    document.body.style.setProperty('--me2', COLORS[S.me.color % 16] + '55');
+    render(); return;
+  }
+  if (m.t === 'ev') globalEv(m);
+  if (m.t === 'ev' || m.t === 'g') cur?.event?.(m);
+}
+const meCol = () => (S ? COLORS[S.me.color % 16] : COLORS[prof.avatar % 16]);
+// Events that should land no matter which screen is up (the screen may already have moved on).
+function globalEv(m) {
+  if (m.k === 'passed') {
+    const f = document.createElement('div'); f.className = 'fly'; f.innerHTML = BOMB; document.body.appendChild(f);
+    f.animate([{ transform: 'translateY(0) scale(1) rotate(0)', opacity: 1 }, { transform: 'translateY(-70vh) scale(.4) rotate(540deg)', opacity: 0 }], { duration: 650, easing: 'cubic-bezier(.5,0,.8,.4)' }).onfinish = () => f.remove();
+    flash('#b6ff00', 420); fx.pop((m.answer || 'PASSED').toUpperCase(), fx.w / 2, fx.h * 0.42, '#B6FF00', 40);
+    fx.burst(fx.w / 2, fx.h * 0.3, { n: 26, colors: ['#B6FF00', '#fff', '#00FFA3'], speed: 600 });
+    sound.play('pass'); buzz(30);
+  } else if (m.k === 'incoming') {
+    flash('#ff4d4d', 500); shake(root, 14, 420); buzz([120, 40, 120]);
+    if (m.from) setTimeout(() => fx.pop(`FROM ${String(m.from).toUpperCase()}`, fx.w / 2, fx.h * 0.16, '#FF8A00', 26, 1.4), 120);
+  } else if (m.k === 'boom') {
+    flash('#ffffff', 900); shake(root, 22, 700); buzz(600); sound.play('boom');
+    fx.burst(fx.w / 2, fx.h * 0.35, { n: 60, colors: ['#FFE600', '#FF8A00', '#FF2020', '#fff'], speed: 900, size: 5, life: 0.9 });
+    fx.burst(fx.w / 2, fx.h * 0.35, { n: 26, colors: ['#2a2238', '#3a3050', '#4a3a5a'], speed: 300, size: 14, life: 1.2, g: -80, k: 'dot' });
+  } else if (m.k === 'trip') {
+    flash('#ff4d4d'); shake(root, 12, 380); buzz(150); sound.play('trip'); fx.pop('OOF!', fx.w / 2, fx.h * 0.4, '#FF4D4D', 52);
+  } else if (m.k === 'finish') {
+    flash('#b6ff00'); sound.play(m.place === 1 ? 'fanfare' : 'finish'); buzz([60, 40, 120]);
+    fx.confetti(m.place <= 3 ? 110 : 50); fx.pop(m.place === 1 ? 'WINNER!' : `${ord(m.place)}!`, fx.w / 2, fx.h * 0.32, m.place === 1 ? '#FFE600' : '#B6FF00', 60, 1.6);
+  } else if (m.k === 'correct') {
+    flash('#b6ff00'); sound.play('ding'); buzz([60, 40, 120]); fx.confetti(90);
+    fx.pop(`+${m.pts || ''}`, fx.w / 2, fx.h * 0.36, '#B6FF00', 64, 1.5); fx.fountain(fx.w / 2, fx.h * 0.7, 50);
+  }
+}
+// Every button press gets a spark burst in the player's colour and a tiny buzz.
+let unlocked = false;
+document.addEventListener('pointerdown', (e) => {
+  if (!unlocked) { unlocked = true; sound.unlock(); }
+  const b = e.target.closest('.btn:not(.mash), .gcard, .avgrid button, .reacts button, .pal button, .emotes button, .choices button, .sz, .dots');
+  if (!b || b.disabled) return;
+  const c = getComputedStyle(b).getPropertyValue('--c').trim() || getComputedStyle(b).getPropertyValue('--bc').trim() || meCol();
+  fx.burst(e.clientX, e.clientY, { n: 10, colors: [c, '#fff'], speed: 320, size: 2.5, life: 0.35 });
+  buzz(8);
+}, { capture: true, passive: true });
+// Emotes: tap one and it pops up over your critter on the TV.
+let emoteAt = 0;
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('.emotes button'); if (!b) return;
+  const now = Date.now(); if (now - emoteAt < 600) return; emoteAt = now;
+  const i = +b.dataset.e; send({ t: 'emote', e: i }); sound.play('pop');
+  const r = b.getBoundingClientRect(); fx.pop(EMOTES[i][0], r.left + r.width / 2, r.top - 10, EMOTES[i][1], 26, 0.9);
+  const all = b.parentElement.querySelectorAll('button'); all.forEach((x) => x.classList.add('cool')); setTimeout(() => all.forEach((x) => x.classList.remove('cool')), 600);
+});
+const emoteBar = (label = 'SHOUT AT THE TV') => `<div class="elabel">${label}</div><div class="emotes">${EMOTES.map(([w, c], i) => `<button data-e="${i}" style="--c:${c}">${w}</button>`).join('')}</div>`;
+// Count-down timers go red and pulse for the last ten seconds.
+function setTimer(el, secs) {
+  if (!el) return; const t = String(secs);
+  if (el.textContent !== t) { el.textContent = t; if (secs > 0 && secs <= 5 && el._last !== secs) buzz(12); el._last = secs; }
+  el.classList.toggle('hot', secs > 0 && secs <= 10);
+}
+
+function flash(col, ms = 350) { const f = $('#flash'); f.style.background = col; f.animate([{ opacity: 0.7 }, { opacity: 0 }], { duration: ms }); }
+const left = (ends) => (ends ? Math.max(0, Math.ceil((ends - net.now()) / 1000)) : 0);
+const av = (i, c, size) => `<span class="av" style="width:${size}px;height:${size}px">${avatarSVG(i, COLORS[c % 16])}</span>`;
+
+// ------------------------------------------------------------ views
+function keyOf(s) {
+  if (!joined || !s) return 'join';
+  if (s.phase === 'play') {
+    if (!s.inGame || !s.game) return 'spectate';
+    const g = s.game;
+    if (s.gameId === 'scribble') return `scribble:${g.round}:${g.sub}:${g.role}:${g.got ? 1 : 0}`;
+    if (s.gameId === 'tug') return `tug:${g.round}:${g.sub}`;
+    if (s.gameId === 'zoomies') return `zoomies:${g.race}:${g.sub}`;
+    if (s.gameId === 'boom') return `boom:${g.round}:${g.sub}:${g.alive ? 1 : 0}:${g.holding ? 'h' + g.holding.label + g.holding.swapped : ''}`;
+  }
+  return `${s.phase}:${s.isHost ? 'h' : ''}:${s.phase === 'intro' || s.phase === 'results' ? s.data.game : ''}`;
+}
+function render() {
+  const k = keyOf(S);
+  if (k !== curKey) {
+    try { cur?.exit?.(); } catch {}
+    document.body.classList.remove('fast'); $('#vig').className = 'vig';
+    curKey = k; menuOpen = false;
+    root.innerHTML = '';
+    const v = pickView(S);
+    cur = v;
+    const el = document.createElement('div'); el.className = 'scr' + (v.cls ? ' ' + v.cls : '');
+    root.appendChild(el); v.build(el, S);
+    const hm = !!(S && S.isHost && S.phase !== 'lobby');
+    root.classList.toggle('hostm', hm);
+    if (hm) addMenu();
+  }
+  cur?.update?.(S);
+}
+function addMenu() {
+  const m = document.createElement('div'); m.className = 'menu';
+  m.innerHTML = `<button class="dots">•••</button>`;
+  m.firstChild.onclick = () => {
+    const p = m.querySelector('.pop'); if (p) { p.remove(); return; }
+    const pop = document.createElement('div'); pop.className = 'pop';
+    pop.innerHTML = `${S.phase === 'play' ? '<button class="btn sm" data-a="end" style="--bc:#ff8a00">End this game</button>' : ''}<button class="btn sm ghost" data-a="lobby">Back to lobby</button>`;
+    pop.onclick = (e) => { const a = e.target.dataset.a; if (!a) return; if (a === 'lobby' && !confirm('Go back to the lobby? Scores stay.')) return; host(a); pop.remove(); };
+    m.appendChild(pop);
+  };
+  root.appendChild(m);
+}
+function pickView(s) {
+  const k = keyOf(s);
+  if (k === 'join') return viewJoin();
+  if (k === 'spectate') return viewInfo('WATCH THE TV', 'This game started before you joined. You’re in for the next one!');
+  if (s.phase === 'lobby') return viewLobby();
+  if (s.phase === 'select') return viewSelect();
+  if (s.phase === 'intro') return viewIntro();
+  if (s.phase === 'results') return viewResults();
+  if (s.phase === 'scoreboard') return viewBoard();
+  if (s.phase === 'final') return viewFinal();
+  if (s.phase === 'play') return ({ scribble: viewScribble, tug: viewTug, zoomies: viewZoomies, boom: viewBoom })[s.gameId](s);
+  return viewInfo('…', '');
+}
+function viewInfo(title, text) { return { build(el) { el.classList.add('center'); el.innerHTML = `<div class="hx">${esc(title)}</div><div class="sub">${esc(text)}</div>`; } }; }
+
+// ---- join
+function viewJoin() {
+  return {
+    build(el) {
+      el.style.overflowY = 'auto';
+      el.innerHTML = `<div class="logo"><b>COUCH</b><i>CLASH</i></div>
+        <div><label>ROOM CODE (ON THE TV)</label><input class="t code" maxlength="4" autocapitalize="characters" autocomplete="off" spellcheck="false" value="${esc(prof.code)}"></div>
+        <div><label>YOUR NAME</label><input class="t name" maxlength="12" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="NAME" value="${esc(prof.name)}"></div>
+        <div><label>PICK YOUR CRITTER</label><div class="critname"></div><div class="avgrid">${CRITTERS.map((n, i) => `<button data-i="${i}" style="--c:${COLORS[i]}">${avatarSVG(i, COLORS[i])}</button>`).join('')}</div></div>
+        <div class="sub err" style="color:#ff8080;min-height:20px">${esc(err)}</div>
+        <button class="btn go">JOIN THE ARCADE</button>`;
+      const pickAv = (i) => { prof.avatar = i; el.querySelector('.critname').textContent = CRITTERS[i]; el.querySelectorAll('.avgrid button').forEach((b) => b.classList.toggle('on', +b.dataset.i === i)); document.body.style.setProperty('--me', COLORS[i]); document.body.style.setProperty('--me2', COLORS[i] + '55'); };
+      pickAv(prof.avatar);
+      el.querySelector('.avgrid').onclick = (e) => { const b = e.target.closest('button'); if (b) { pickAv(+b.dataset.i); sound.unlock(); sound.play('tap'); const r = b.getBoundingClientRect(); fx.ring(r.left + r.width / 2, r.top + r.height / 2, COLORS[+b.dataset.i], 60); } };
+      const code = el.querySelector('.code'), name = el.querySelector('.name');
+      code.oninput = () => { code.value = code.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4); };
+      name.oninput = () => { name.value = name.value.toUpperCase().replace(/[^A-Z0-9 .'!?-]/g, '').slice(0, 12); };
+      el.querySelector('.go').onclick = () => {
+        sound.unlock();
+        prof.code = code.value.trim(); prof.name = name.value.trim();
+        if (prof.code.length !== 4) { err = 'Enter the 4-letter code from the TV.'; el.querySelector('.err').textContent = err; code.classList.add('shake'); setTimeout(() => code.classList.remove('shake'), 400); return; }
+        if (!prof.name) { err = 'Pop your name in.'; el.querySelector('.err').textContent = err; name.focus(); return; }
+        err = ''; wantJoin = true; store.set('name', prof.name); store.set('avatar', prof.avatar);
+        el.querySelector('.go').textContent = 'JOINING…';
+        send(net.hello()); sound.play('coin');
+        setTimeout(() => { if (!joined && !err) { el.querySelector('.go').textContent = 'JOIN THE ARCADE'; el.querySelector('.err').textContent = net.open ? 'No answer from the TV. Try again?' : 'Can’t reach the arcade. Are you on the house Wi-Fi?'; } }, 4000);
+      };
+    },
+  };
+}
+
+// ---- lobby
+function viewLobby() {
+  return {
+    build(el, s) {
+      el.classList.add('center');
+      el.innerHTML = `<div class="sub" style="font-family:Bungee;letter-spacing:.15em;color:#b6ff00">YOU’RE IN!</div>
+        <div class="me"><span class="av mine"></span><div class="nm"></div></div>
+        <div class="sub">Look at the TV. Tap your critter to change it.</div>
+        <div class="avgrid" style="display:none;width:100%"></div>
+        <div class="hostbox" style="width:100%"></div>${emoteBar()}`;
+      el.querySelector('.mine').onclick = () => {
+        const g = el.querySelector('.avgrid'); const open = g.style.display === 'none';
+        g.style.display = open ? 'grid' : 'none';
+        if (open) g.innerHTML = CRITTERS.map((n, i) => `<button data-i="${i}" class="${S.taken.avatar.includes(i) ? 'taken' : ''}${S.me.avatar === i ? ' on' : ''}" style="--c:${COLORS[S.me.color % 16]}">${avatarSVG(i, COLORS[S.me.color % 16])}</button>`).join('');
+      };
+      el.querySelector('.avgrid').onclick = (e) => { const b = e.target.closest('button'); if (!b || b.classList.contains('taken')) return; send({ t: 'profile', avatar: +b.dataset.i }); store.set('avatar', +b.dataset.i); el.querySelector('.avgrid').style.display = 'none'; sound.play('pop'); const r = el.querySelector('.mine').getBoundingClientRect(); fx.burst(r.left + r.width / 2, r.top + r.height / 2, { n: 24, colors: [meCol(), '#fff'], speed: 500 }); };
+      this.el = el;
+    },
+    update(s) {
+      const el = this.el; const k = s.me.avatar + ':' + s.me.color + s.me.name;
+      if (this.k !== k) { if (this.k) el.querySelector('.mine').animate([{ transform: 'scale(.6) rotate(-20deg)' }, { transform: 'scale(1.15) rotate(8deg)' }, { transform: 'none' }], { duration: 450, easing: 'ease-out' }); this.k = k; el.querySelector('.mine').innerHTML = avatarSVG(s.me.avatar, COLORS[s.me.color % 16]); el.querySelector('.nm').textContent = s.me.name; }
+      const hb = el.querySelector('.hostbox');
+      const hk = `${s.isHost}:${s.count}:${s.bots}`;
+      if (this.hk === hk) return; this.hk = hk;
+      if (!s.isHost) { hb.innerHTML = `<div class="card sub">${s.count} player${s.count === 1 ? '' : 's'} in. The host starts the games.</div>`; return; }
+      hb.innerHTML = `<div class="card" style="display:grid;gap:12px">
+        <div class="row"><span class="pill" style="background:#ffe600;color:#0b0620">YOU’RE THE HOST</span><span class="spacer"></span><span class="sub">${s.count} in</span></div>
+        <button class="btn start" ${s.count < 2 ? 'disabled' : ''}>START THE GAMES</button>
+        <div class="row"><span class="sub muted" style="font-size:14px">Practice bots</span><span class="spacer"></span><button class="btn sm ghost bm">−</button><span class="pill">${s.bots}</span><button class="btn sm ghost bp">+</button></div></div>`;
+      hb.querySelector('.start').onclick = () => host('start');
+      hb.querySelector('.bm').onclick = () => host('bots', { n: Math.max(0, s.bots - 1) });
+      hb.querySelector('.bp').onclick = () => host('bots', { n: s.bots + 1 });
+    },
+  };
+}
+
+// ---- select
+function viewSelect() {
+  return {
+    build(el, s) {
+      if (!s.isHost) { el.classList.add('center'); el.innerHTML = `<div class="hx">PICKING A GAME</div><div class="sub">The host is choosing on their phone. Eyes on the TV!</div><div class="me"><span class="av">${avatarSVG(s.me.avatar, COLORS[s.me.color % 16])}</span></div><div class="pill">YOUR SCORE ${s.me.score}</div>${emoteBar()}`; return; }
+      el.style.overflowY = 'auto';
+      el.innerHTML = `<div class="h">PICK THE NEXT GAME</div><div class="games">${ORDER.map((id) => { const g = GAMES[id]; return `<button class="gcard ${s.played.includes(id) ? 'done' : ''}" data-g="${id}" style="--c1:${g.c1}"><b>${g.name}</b><span>${esc(g.tag)}</span></button>`; }).join('')}</div>
+        ${s.played.length ? '<button class="btn ghost fin">CROWN THE CHAMPION</button>' : ''}`;
+      el.querySelector('.games').onclick = (e) => { const b = e.target.closest('.gcard'); if (b) host('pick', { game: b.dataset.g }); };
+      const f = el.querySelector('.fin'); if (f) f.onclick = () => host('final');
+    },
+  };
+}
+
+// ---- intro
+function viewIntro() {
+  return {
+    build(el, s) {
+      const g = GAMES[s.data.game]; el.classList.add('center');
+      document.body.style.setProperty('--me2', g.c1 + '55');
+      el.innerHTML = `<div class="hx" style="color:#fff;text-shadow:0 0 14px ${g.c1},0 0 30px ${g.c2}">${g.lines.join('<br>')}</div>
+        <div class="how card">${g.how.map(([ic, t], i) => `<div><span class="ic">${ICON[ic](i % 2 ? g.c2 : g.c1)}</span>${esc(t)}</div>`).join('')}</div>
+        <div class="timer"></div>${s.isHost ? '<button class="btn sm ghost skip">SKIP INTRO</button>' : ''}${emoteBar('HYPE IT UP')}`;
+      const sk = el.querySelector('.skip'); if (sk) sk.onclick = () => host('skip');
+      this.el = el; sound.play('whoosh');
+    },
+    update(s) { const l = left(s.ends); this.el.querySelector('.timer').textContent = `STARTS IN ${l}`; if (l <= 3 && l > 0 && this.l !== l) { this.l = l; fx.pop(String(l), fx.w / 2, fx.h * 0.5, GAMES[s.data.game].c1, 120, 0.8); sound.play('beep'); buzz(40); } },
+    exit() { document.body.style.setProperty('--me2', COLORS[S?.me?.color % 16 || 0] + '55'); },
+  };
+}
+
+// ---- results / standings / final
+const ord = (n) => n + (['th', 'st', 'nd', 'rd'][(n % 100 > 10 && n % 100 < 14) ? 0 : n % 10] || 'th');
+const MEDAL = ['', '#FFE600', '#C9D6FF', '#FF9F5A'];
+const medal = (r) => (r <= 3 ? `<span class="medal" style="background:${MEDAL[r]};box-shadow:0 0 18px ${MEDAL[r]}">${['', 'GOLD', 'SILVER', 'BRONZE'][r]}</span>` : '');
+function rankIn(el) { el?.animate([{ transform: 'scale(2.6)', opacity: 0, filter: 'blur(8px)' }, { transform: 'scale(.92)', opacity: 1, filter: 'blur(0)', offset: 0.7 }, { transform: 'scale(1)' }], { duration: 650, easing: 'cubic-bezier(.2,.9,.3,1.2)' }); setTimeout(() => sound.play('stamp'), 420); }
+function celebrate(rank) {
+  if (rank === 1) { sound.play('fanfare'); fx.confetti(140); setTimeout(() => fx.fountain(fx.w / 2, fx.h, 70), 500); }
+  else if (rank <= 3) { sound.play('ding'); fx.confetti(70, [MEDAL[rank], '#fff', meCol()]); }
+  else sound.play('ding');
+}
+function viewResults() {
+  return {
+    build(el, s) {
+      el.classList.add('center'); const d = s.data, g = GAMES[d.game];
+      el.innerHTML = `<div class="sub" style="font-family:Bungee;color:${g.c1}">${g.name}</div><div class="bigrank">${ord(d.rank)}</div><div class="sub">of ${d.of}</div>
+        ${medal(d.rank)}<div class="hx" style="color:#b6ff00">+<span class="cu">0</span></div><div class="sub">${esc(d.mine?.note || '')}</div>
+        ${s.isHost ? '<button class="btn next">SHOW STANDINGS</button>' : '<div class="sub muted">Standings coming up on the TV</div>'}${emoteBar()}`;
+      const n = el.querySelector('.next'); if (n) n.onclick = () => host('next');
+      rankIn(el.querySelector('.bigrank'));
+      countUp(el.querySelector('.cu'), d.mine ? d.mine.pts : 0, 1100, 0, (k) => { if (k < 1 && Math.random() < 0.35) sound.play('tap'); });
+      celebrate(d.rank);
+    },
+  };
+}
+function viewBoard() {
+  return {
+    build(el, s) {
+      el.classList.add('center'); const d = s.data;
+      el.innerHTML = `<div class="sub" style="font-family:Bungee;letter-spacing:.15em">OVERALL</div><div class="bigrank">${ord(d.rank)}</div><div class="hx"><span class="cu">0</span> PTS</div>
+        <div class="sub">${d.rank === 1 ? 'You’re leading. Don’t blow it.' : `${esc(d.leader)} is in front.`}</div>
+        ${s.isHost ? `<button class="btn next">${s.played.length >= ORDER.length ? 'CROWN THE CHAMPION' : 'NEXT GAME'}</button>` : ''}${emoteBar()}`;
+      const n = el.querySelector('.next'); if (n) n.onclick = () => host('next');
+      rankIn(el.querySelector('.bigrank')); countUp(el.querySelector('.cu'), s.me.score, 1300);
+      if (d.rank === 1) { fx.confetti(60); buzz([40, 30, 40]); }
+    },
+  };
+}
+function viewFinal() {
+  return {
+    build(el, s) {
+      el.classList.add('center'); const d = s.data;
+      el.innerHTML = `${d.rank === 1 ? '<div class="hx" style="color:#ffe600;text-shadow:0 0 20px #ffe600">CHAMPION OF THE COUCH!</div>' : '<div class="sub" style="font-family:Bungee">FINAL STANDINGS</div>'}
+        <div class="me"><span class="av">${avatarSVG(s.me.avatar, COLORS[s.me.color % 16])}</span></div>
+        <div class="bigrank">${ord(d.rank)}</div>${medal(d.rank)}<div class="hx"><span class="cu">0</span> PTS</div>
+        ${s.isHost ? '<button class="btn again">PLAY AGAIN</button><button class="btn ghost lob">BACK TO LOBBY</button>' : ''}${emoteBar('SAY SOMETHING')}`;
+      const a = el.querySelector('.again'); if (a) { a.onclick = () => host('again'); el.querySelector('.lob').onclick = () => host('lobby'); }
+      rankIn(el.querySelector('.bigrank')); countUp(el.querySelector('.cu'), s.me.score, 1800);
+      celebrate(d.rank);
+      if (d.rank === 1) { buzz([80, 60, 80, 60, 200]); let n2 = 0; this.iv = setInterval(() => { fx.fountain(fx.w * (0.2 + Math.random() * 0.6), fx.h, 40); if (++n2 % 3 === 0) fx.confetti(40); if (n2 > 14) clearInterval(this.iv); }, 700); }
+    },
+    exit() { clearInterval(this.iv);
+    },
+  };
+}
+
+// ------------------------------------------------------------ SCRIBBLE
+function viewScribble(s) {
+  const g = s.game;
+  if (g.role === 'drawer' && g.sub === 'choose') return {
+    build(el) {
+      el.innerHTML = `<div class="row"><div class="h">YOUR TURN TO DRAW</div><span class="spacer"></span><span class="timer t"></span></div><div class="sub">Pick a word. Only you can see it.</div>
+        <div class="choices">${(g.choices || []).map((w, i) => `<button class="btn" data-i="${i}" style="--bc:${['#ffe600', '#00e5ff', '#ff2e88'][i]}">${esc(w.toUpperCase())}</button>`).join('')}</div>`;
+      el.querySelector('.choices').onclick = (e) => { const b = e.target.closest('button'); if (b) { input({ k: 'choose', i: +b.dataset.i }); sound.play('select'); } };
+      this.el = el; buzz(80);
+    },
+    update(s) { setTimer(this.el.querySelector('.t'), left(s.game.ends)); },
+  };
+  if (g.role === 'drawer' && g.sub === 'draw') return drawPad(g);
+  if (g.role === 'guesser' && g.sub === 'draw' && !g.got) return guessPad();
+  if (g.sub === 'reveal') return { build(el) { el.classList.add('center'); el.innerHTML = `<div class="sub">THE WORD WAS</div><div class="hx" style="color:#ffe600;text-shadow:0 0 18px #ffe600">${esc((g.word || '').toUpperCase())}</div><div class="pill">YOUR POINTS THIS GAME ${g.pts}</div>`; rankIn(el.querySelector('.hx')); } };
+  if (g.role === 'guesser' && g.got) return { build(el) { el.classList.add('center'); el.innerHTML = `<div class="hx" style="color:#b6ff00;text-shadow:0 0 18px #b6ff00">YOU GOT IT!</div><div class="sub">Sit back and watch the others sweat.</div><div class="pill">YOUR POINTS THIS GAME <span class="cu">0</span></div>`; countUp(el.querySelector('.cu'), g.pts, 900); } };
+  return { build(el) { el.classList.add('center'); el.innerHTML = `<div class="hx">${esc(g.drawerName)}</div><div class="sub">is picking a word to draw. Get ready to guess!</div><div class="pill">ROUND ${g.round + 1} OF ${g.rounds}</div>`; } };
+}
+function drawPad(g) {
+  let cv, x, col = 0, w = 1, stroke = null, buf = [], timer = 0, sent = 0, strokes = [];
+  const W = () => cv.width, H = () => cv.height;
+  function flush() {
+    if (!stroke || !buf.length) return;
+    input({ k: 'pts', id: stroke.id, c: stroke.c, w: stroke.w, pts: buf.map((v) => Math.round(v * 1000) / 1000) }); buf = [];
+  }
+  function line(s, from) {
+    const p = s.pts, lw = Math.max(2, BRUSH[s.w] * W());
+    x.strokeStyle = x.fillStyle = INK[s.c]; x.lineWidth = lw; x.lineCap = 'round'; x.lineJoin = 'round';
+    if (p.length === 2) { x.beginPath(); x.arc(p[0] * W(), p[1] * H(), lw / 2, 0, 7); x.fill(); return; }
+    const i0 = Math.max(0, from - 2); x.beginPath(); x.moveTo(p[i0] * W(), p[i0 + 1] * H());
+    for (let i = i0 + 2; i < p.length; i += 2) x.lineTo(p[i] * W(), p[i + 1] * H()); x.stroke();
+  }
+  const redraw = () => { x.clearRect(0, 0, W(), H()); for (const s of strokes) line(s, 0); };
+  return {
+    build(el) {
+      el.innerHTML = `<div class="row"><div><div class="sub" style="font-size:13px">DRAW THIS</div><div class="h" style="color:#ffe600">${esc((g.word || '').toUpperCase())}</div></div><span class="spacer"></span><span class="pill got"></span><span class="timer t"></span></div>
+        <div class="pad"><canvas></canvas></div>
+        <div class="pal">${INK.map((c, i) => `<button data-c="${i}" style="background:${i === 9 ? 'repeating-linear-gradient(45deg,#fbf7ea 0 5px,#c9c3b0 5px 10px)' : c}"></button>`).join('')}</div>
+        <div class="tools">${BRUSH.map((b, i) => `<button class="sz" data-w="${i}"><i style="width:${6 + i * 6}px;height:${6 + i * 6}px"></i></button>`).join('')}<span class="spacer"></span><button class="btn sm ghost undo">UNDO</button><button class="btn sm ghost clr">CLEAR</button></div>
+        <div class="sub muted" style="font-size:13px;text-align:center">No letters or numbers. Draw it!</div>`;
+      cv = el.querySelector('canvas'); x = cv.getContext('2d');
+      const fit = () => { const r = cv.getBoundingClientRect(); const dpr = Math.min(2, devicePixelRatio || 1); cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); redraw(); };
+      requestAnimationFrame(fit); addEventListener('resize', fit); this.fit = fit;
+      const sel = () => { el.querySelectorAll('.pal button').forEach((b) => b.classList.toggle('on', +b.dataset.c === col)); el.querySelectorAll('.sz').forEach((b) => b.classList.toggle('on', +b.dataset.w === w)); };
+      sel();
+      el.querySelector('.pal').onclick = (e) => { const b = e.target.closest('button'); if (b) { col = +b.dataset.c; if (col === 9 && w < 2) w = 2; sel(); sound.play('tap'); } };
+      el.querySelector('.tools').onclick = (e) => {
+        const b = e.target.closest('button'); if (!b) return;
+        if (b.dataset.w) { w = +b.dataset.w; sel(); }
+        else if (b.classList.contains('undo')) { flush(); strokes.pop(); redraw(); input({ k: 'undo' }); }
+        else if (b.classList.contains('clr')) { strokes = []; redraw(); input({ k: 'clear' }); }
+      };
+      const pos = (e) => { const r = cv.getBoundingClientRect(); return [Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), Math.max(0, Math.min(1, (e.clientY - r.top) / r.height))]; };
+      cv.addEventListener('pointerdown', (e) => {
+        e.preventDefault(); cv.setPointerCapture(e.pointerId);
+        stroke = { id: Math.random().toString(36).slice(2, 10), c: col, w, pts: [] }; strokes.push(stroke);
+        const [a, b] = pos(e); stroke.pts.push(a, b); buf.push(a, b); line(stroke, 0);
+        clearInterval(timer); timer = setInterval(flush, 45);
+      });
+      cv.addEventListener('pointermove', (e) => {
+        if (!stroke) return; e.preventDefault();
+        const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+        const from = stroke.pts.length;
+        for (const ev of evs) { const [a, b] = pos(ev); const n = stroke.pts.length; if (n >= 2 && Math.hypot(a - stroke.pts[n - 2], b - stroke.pts[n - 1]) < 0.003) continue; stroke.pts.push(a, b); buf.push(a, b); }
+        if (stroke.pts.length > from) line(stroke, from);
+      });
+      const up = () => { if (!stroke) return; flush(); clearInterval(timer); stroke = null; };
+      cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up); cv.addEventListener('lostpointercapture', up);
+      this.el = el;
+    },
+    update(s) {
+      setTimer(this.el.querySelector('.t'), left(s.game.ends)); this.el.querySelector('.got').textContent = `${s.game.got} GOT IT`;
+      if (this.got != null && s.game.got > this.got) { const pill = this.el.querySelector('.got'); const r = pill.getBoundingClientRect(); fx.pop(`+${s.game.got - this.got} GOT IT!`, fx.w / 2, r.bottom + 40, '#B6FF00', 30); fx.burst(r.left + r.width / 2, r.top + r.height / 2, { n: 18, colors: ['#B6FF00', '#fff'] }); pill.animate([{ transform: 'scale(1.5)' }, { transform: 'none' }], { duration: 400 }); sound.play('ding'); buzz(40); }
+      this.got = s.game.got;
+    },
+    exit() { clearInterval(timer); removeEventListener('resize', this.fit); },
+  };
+}
+function guessPad() {
+  let last = '';
+  return {
+    build(el) {
+      el.innerHTML = `<div class="row"><span class="pill">GUESS THE DRAWING</span><span class="spacer"></span><span class="timer t"></span></div>
+        <div class="card" style="padding:22px 10px"><div class="lettertiles"></div><div class="sub" style="text-align:center;margin-top:6px">Look at the TV</div></div>
+        <form class="row gf"><input class="t gi" maxlength="32" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" placeholder="YOUR GUESS" enterkeyhint="send"><button class="btn sm" style="font-size:20px;padding:16px">GO</button></form>
+        <div class="fb sub" style="text-align:center;min-height:24px"></div><div class="tried sub muted" style="text-align:center;font-size:14px"></div>`;
+      const f = el.querySelector('.gf'), i = el.querySelector('.gi');
+      f.onsubmit = (e) => { e.preventDefault(); const v = i.value.trim(); if (!v) return; last = v; input({ k: 'guess', text: v }); i.value = ''; sound.play('tap'); };
+      setTimeout(() => i.focus(), 100);
+      this.el = el;
+    },
+    update(s) {
+      setTimer(this.el.querySelector('.t'), left(s.game.ends));
+      const mk = s.game.mask || ''; if (mk === this.mk) return; const prev = this.mk || ''; this.mk = mk;
+      const words = mk.split(' ');
+      this.el.querySelector('.lettertiles').innerHTML = [...mk].map((ch, i) => (ch === ' ' ? '<i class="sp"></i>' : `<i class="${prev[i] && prev[i] !== ch ? 'new' : ''}">${ch === '_' ? '' : esc(ch)}</i>`)).join('');
+      this.el.querySelector('.lettertiles').dataset.n = words.length;
+      if (prev && prev !== mk) { sound.play('pop'); buzz(20); }
+    },
+    event(m) {
+      const fb = this.el?.querySelector('.fb'); if (!fb) return;
+      if (m.k === 'wrong') { fb.textContent = `Nope, not “${last.toUpperCase()}”`; fb.style.color = '#ff8080'; this.el.querySelector('.gf').classList.add('shake'); setTimeout(() => this.el.querySelector('.gf')?.classList.remove('shake'), 400); buzz(40); }
+      else if (m.k === 'close') { fb.textContent = `“${last.toUpperCase()}” is SO close!`; fb.style.color = '#ffe600'; buzz([30, 30, 30]); sound.play('beep'); flash('#ffe600', 300); const f = this.el.querySelector('.gf').getBoundingClientRect(); fx.pop('SO CLOSE!', fx.w / 2, f.top - 24, '#FFE600', 30); }
+    },
+  };
+}
+
+// ------------------------------------------------------------ mash juice (Tug + Zoomies)
+const HEAT = [[0, 'COLD', '#7f8cff'], [4, 'WARM', '#00E5FF'], [7, 'HOT', '#FFE600'], [10, 'ON FIRE', '#FF8A00'], [13, 'NUCLEAR', '#FF2020']];
+const MILES = { 25: 'NICE!', 50: 'HALF A TON!', 100: 'TAP MACHINE!', 150: 'UNSTOPPABLE!', 200: 'LEGENDARY!', 300: 'ARE YOU OK?!' };
+function mashJuice(pad, heatEl, col) {
+  const sp = speedo(); let n = 0, lvl = -1;
+  const iv = setInterval(() => {
+    const r = sp.rate, w = Math.min(100, r / 14 * 100);
+    let L = 0; HEAT.forEach(([min], i) => { if (r >= min) L = i; });
+    if (heatEl) { heatEl.querySelector('i').style.width = w + '%'; const b = heatEl.querySelector('b'); if (L !== lvl) { b.textContent = HEAT[L][1]; b.style.color = HEAT[L][2]; b.style.textShadow = `0 0 10px ${HEAT[L][2]}`; if (L > lvl && L >= 3) { b.animate([{ transform: 'scale(1.5)' }, { transform: 'none' }], { duration: 300 }); buzz(30); } } }
+    lvl = L; pad.classList.toggle('fire', L >= 3); document.body.classList.toggle('fast', L >= 2);
+  }, 100);
+  return {
+    hit(e) {
+      sp.hit(); n++;
+      const hot = sp.rate >= 10;
+      fx.ring(e.clientX, e.clientY, hot ? '#FF8A00' : col, hot ? 80 : 60, 0.35, hot ? 8 : 5);
+      fx.burst(e.clientX, e.clientY, { n: hot ? 8 : 5, colors: hot ? ['#FFE600', '#FF8A00', '#fff'] : [col, '#fff'], speed: 380, size: 2.5, life: 0.3 });
+      if (MILES[n]) { fx.pop(MILES[n], fx.w / 2, fx.h * 0.28, col, 34); sound.play('pop'); }
+      if (n % 2 === 0) sound.play('tap');
+      return n;
+    },
+    stop() { clearInterval(iv); document.body.classList.remove('fast'); },
+  };
+}
+const heatBar = () => `<div class="heat"><span class="sub" style="font-size:12px;letter-spacing:.1em">SPEED</span><div class="bar"><i></i></div><b>COLD</b></div>`;
+
+// ------------------------------------------------------------ TUG WARS
+function viewTug(s) {
+  const g = s.game, col = g.color;
+  let pend = 0, timer = 0, taps = 0, juice = null, lastP = 0, mood = '';
+  return {
+    build(el) {
+      document.body.style.setProperty('--me2', col + '55');
+      const T = g.teams || [], other = g.team === 0 ? 1 : 0;
+      if (g.sub === 'ready' || g.sub === 'pull') {
+        el.innerHTML = `<div class="row"><span class="pill" style="background:${col};color:#0b0620">TEAM ${g.teamName}</span><span class="spacer"></span><span class="pill">ROUND ${g.round} · ${g.wins[0]}–${g.wins[1]}</span></div>
+          <div class="ropebar"><span class="end l" style="color:${g.team === 0 ? col : '#9d8fd6'}">${g.team === 0 ? 'YOU' : 'THEM'}</span><span class="end r" style="color:${g.team === 1 ? col : '#9d8fd6'}">${g.team === 1 ? 'YOU' : 'THEM'}</span><i style="left:50%"></i></div>
+          <div class="callout"></div>
+          <button class="mash" style="--bc:${col}" ${g.sub === 'ready' ? 'disabled' : ''}><span><span class="lbl">${g.sub === 'ready' ? 'GET READY' : 'TAP!'}</span><small class="n">${g.sub === 'ready' ? 'Thumbs on the button' : 'Smash it. Use both thumbs'}</small></span></button>
+          ${heatBar()}`;
+        const b = el.querySelector('.mash');
+        juice = mashJuice(b, el.querySelector('.heat'), col);
+        b.addEventListener('pointerdown', (e) => {
+          e.preventDefault(); if (S?.game?.sub !== 'pull') return;
+          pend++; taps++; b.classList.add('hit'); setTimeout(() => b.classList.remove('hit'), 60);
+          juice.hit(e); b.querySelector('.n').textContent = `${taps} taps`; buzz(8);
+        });
+        timer = setInterval(() => { if (pend) { input({ k: 'tap', n: Math.min(12, pend) }); pend = 0; } }, 100);
+      } else {
+        const won = g.last === g.team; el.classList.add('center');
+        el.innerHTML = `<div class="hx" style="color:${won ? '#b6ff00' : '#ff8080'}">${won ? 'ROUND WON!' : 'ROUND LOST'}</div><div class="sub">${g.wins[0]}–${g.wins[1]} · You tapped ${g.taps} times</div>`;
+        if (won) { flash(col); buzz([60, 40, 60]); fx.confetti(90, [col, '#fff', '#FFE600']); fx.pop('ROUND WON!', fx.w / 2, fx.h * 0.3, col, 46); sound.play('cheer'); }
+        else { shake(root, 10, 400); buzz(200); }
+        rankIn(el.querySelector('.hx'));
+      }
+      this.el = el;
+    },
+    update(s) {
+      const g2 = s.game; const b = this.el.querySelector('.mash');
+      if (b && g2.sub === 'pull' && b.disabled) { b.disabled = false; b.querySelector('.lbl').textContent = 'TAP!'; b.querySelector('.n').textContent = 'Smash it. Use both thumbs'; buzz(200); fx.pop('PULL!', fx.w / 2, fx.h * 0.45, col, 80, 0.9); b.animate([{ transform: 'scale(1.12)' }, { transform: 'none' }], { duration: 300 }); }
+      if (b && g2.sub === 'pull') b.classList.toggle('fin', left(g2.ends) <= 5);
+    },
+    event(m) {
+      if (!(m.t === 'g' && m.k === 'f') || !this.el) return;
+      const i = this.el.querySelector('.ropebar i'); if (i) i.style.left = (50 + m.p * 50) + '%';
+      const mine = g.team === 0 ? -m.p : m.p; // > 0 means my team is winning
+      const trend = g.team === 0 ? lastP - m.p : m.p - lastP; lastP = m.p;
+      const md = mine < -0.25 ? 'bad' : mine > 0.25 ? 'good' : '';
+      if (md !== mood) {
+        mood = md; $('#vig').className = 'vig' + (md ? ' ' + md : '');
+        const c = this.el.querySelector('.callout');
+        if (c) { c.textContent = md === 'bad' ? 'HOLD ON! PULL HARDER!' : md === 'good' ? 'YOU’RE WINNING! KEEP GOING!' : ''; c.style.color = md === 'bad' ? '#ff4d4d' : '#b6ff00'; if (md) c.animate([{ transform: 'scale(1.4)' }, { transform: 'none' }], { duration: 250 }); }
+        if (md === 'bad') { shake(root, 8, 300); buzz([60, 30, 60]); }
+      }
+      if (mine < -0.6 && trend < 0) shake(this.el.querySelector('.ropebar'), 4, 200);
+    },
+    exit() { clearInterval(timer); juice?.stop(); $('#vig').className = 'vig'; },
+  };
+}
+
+// ------------------------------------------------------------ ZOOMIES
+function viewZoomies(s) {
+  const g = s.game, dog = DOGS[g.breed];
+  let pend = 0, timer = 0, sy = 0, sid = -1, raf = 0, cv, phase = 0, lastX = 0, stun = 0, juice = null;
+  const LEN = g.len || 1000;
+  if (g.sub === 'raceEnd') return { build(el) { const r = g.result; el.classList.add('center'); el.innerHTML = `<div class="sub">RACE ${g.race} OF ${g.races}</div><div class="bigrank">${r ? ord(r.place) : '—'}</div>${r ? medal(r.place) : ''}<div class="sub">${r && r.time ? `${r.time}s` : 'Didn’t finish'}${r && r.trips ? ` · tripped ${r.trips}×` : ''}</div><div class="hx" style="color:#b6ff00">+<span class="cu">0</span></div>`; rankIn(el.querySelector('.bigrank')); countUp(el.querySelector('.cu'), r ? r.pts : 0, 900); } };
+  return {
+    build(el) {
+      el.innerHTML = `<div class="row"><span class="pill" style="background:#b6ff00;color:#0b0620">LANE ${g.lane + 1} · ${dog[0]}</span><span class="spacer"></span><span class="pill">RACE ${g.race}/${g.races}</span></div>
+        <div class="minitrack">${(g.obs || []).map((o) => `<span class="ob" style="left:${o / LEN * 100}%"></span>`).join('')}<span class="flag"></span><span class="me" style="left:0%">${avatarSVG(S.me.avatar, COLORS[S.me.color % 16])}</span></div><div class="warn"></div>
+        <button class="mash" style="--bc:#b6ff00;flex:1"><canvas width="240" height="120" style="width:200px;height:100px;display:block;margin:0 auto"></canvas><span class="lbl">${g.sub === 'ready' ? 'ON YOUR MARKS' : 'TAP TO RUN'}<small class="n">${g.sub === 'ready' ? 'Tap fast to run · swipe up to jump' : 'Swipe up to jump'}</small></span></button>
+        <button class="btn mash jump" style="--bc:#ffe600">JUMP ⤒</button>${heatBar()}`;
+      cv = el.querySelector('canvas'); const x = cv.getContext('2d');
+      const pad = el.querySelectorAll('.mash')[0], jump = el.querySelector('.jump');
+      juice = mashJuice(pad, el.querySelector('.heat'), '#B6FF00');
+      pad.addEventListener('pointerdown', (e) => { e.preventDefault(); sy = e.clientY; sid = e.pointerId; if (S?.game?.sub !== 'race' || S.game.place) return; pend++; juice.hit(e); pad.classList.add('hit'); setTimeout(() => pad.classList.remove('hit'), 50); });
+      pad.addEventListener('pointerup', (e) => { if (e.pointerId === sid && sy - e.clientY > 45) doJump(); sid = -1; });
+      pad.addEventListener('pointermove', (e) => { if (e.pointerId === sid && sy - e.clientY > 60) { doJump(); sid = -1; } });
+      jump.addEventListener('pointerdown', (e) => { e.preventDefault(); doJump(); });
+      function doJump() { if (S?.game?.sub !== 'race') return; input({ k: 'jump' }); buzz(20); sound.play('jump'); const r = jump.getBoundingClientRect(); fx.burst(r.left + r.width / 2, r.top, { n: 14, colors: ['#FFE600', '#fff'], speed: 500, g: 1400 }); }
+      timer = setInterval(() => { if (pend) { input({ k: 'tap', n: Math.min(10, pend) }); pend = 0; } }, 100);
+      const loop = () => { x.clearRect(0, 0, 240, 120); x.save(); x.translate(100, 108); x.scale(1.6, 1.6); if (stun) x.rotate(Math.sin(performance.now() / 40) * 0.3); drawDog(x, dog, phase, { glow: '#b6ff00', tongue: true }); x.restore(); raf = requestAnimationFrame(loop); };
+      loop();
+      this.el = el;
+    },
+    update(s) {
+      const g2 = s.game; const l = this.el.querySelector('.lbl');
+      if (g2.sub === 'race' && l.firstChild.textContent !== 'TAP TO RUN' && !g2.place) { l.firstChild.textContent = 'TAP TO RUN'; buzz(200); fx.pop('GO!', fx.w / 2, fx.h * 0.45, '#B6FF00', 90, 0.9); }
+      if (g2.place) { l.firstChild.textContent = `FINISHED ${ord(g2.place)}!`; l.querySelector('.n').textContent = 'Nice run'; }
+    },
+    event(m) {
+      if (!this.el) return;
+      if (m.t === 'g' && m.k === 'f') {
+        this.el.querySelector('.minitrack .me').style.left = (m.x / LEN * 100) + '%';
+        phase += (m.x - lastX) * 0.25; lastX = m.x; stun = m.s;
+        const w = this.el.querySelector('.warn');
+        const near = m.n >= 0 && m.n < 40 && !m.a;
+        w.classList.toggle('on', near); w.textContent = m.s ? 'OOF! SHAKE IT OFF' : near ? 'JUMP!' : m.a ? 'WHEEE' : '';
+        this.el.querySelector('.jump').classList.toggle('now', near);
+        if (near && !this.warned) { this.warned = true; buzz(30); } if (!near) this.warned = false;
+      }
+    },
+    exit() { clearInterval(timer); cancelAnimationFrame(raf); juice?.stop(); },
+  };
+}
+
+// ------------------------------------------------------------ TICK TICK BOOM
+const BOMB = `<svg class="bombimg" viewBox="0 0 100 100"><defs><radialGradient id="bg1" cx=".35" cy=".35"><stop offset="0" stop-color="#ff8080"/><stop offset="1" stop-color="#3a0000"/></radialGradient></defs><circle cx="46" cy="58" r="34" fill="url(#bg1)" stroke="#ff4d4d" stroke-width="3" style="filter:drop-shadow(0 0 10px #ff2020)"/><rect x="38" y="18" width="16" height="10" rx="2" fill="#2a2a36"/><path d="M46 18 Q56 4 72 10" stroke="#c8a878" stroke-width="4" fill="none"/><circle cx="74" cy="9" r="6" fill="#ffe600"><animate attributeName="r" values="4;8;4" dur=".25s" repeatCount="indefinite"/></circle></svg>`;
+function viewBoom(s) {
+  const g = s.game;
+  if (g.holding) return {
+        build(el) {
+      el.innerHTML = `<div class="bombscr" style="display:grid;gap:10px">${BOMB}<div class="prompt"><small>YOU’VE GOT THE BOMB! NAME…</small>${esc(g.holding.label.toUpperCase())}</div></div>
+        <form class="row bf"><input class="t bi" maxlength="30" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" placeholder="TYPE IT FAST" enterkeyhint="send"><button class="btn sm" style="font-size:20px;padding:16px;--bc:#ffb000">PASS</button></form>
+        <div class="fb sub" style="text-align:center;min-height:22px"></div>
+        ${g.holding.swapped ? '' : '<button class="btn ghost sm swap" style="align-self:center">STUCK? SWAP CATEGORY (ONCE)</button>'}`;
+      const f = el.querySelector('.bf'), i = el.querySelector('.bi');
+      f.onsubmit = (e) => { e.preventDefault(); const v = i.value.trim(); if (!v) return; this.last = v; input({ k: 'answer', text: v }); i.value = ''; };
+      const sw = el.querySelector('.swap'); if (sw) sw.onclick = () => { input({ k: 'swap' }); i.focus(); };
+      i.focus(); setTimeout(() => i.focus(), 120);
+      buzz([100, 50, 100]); sound.play('fuse');
+      el.querySelector('.bombimg').animate([{ transform: 'scale(0) rotate(-200deg)' }, { transform: 'scale(1.2) rotate(10deg)' }, { transform: 'none' }], { duration: 450, easing: 'ease-out' });
+      // heartbeat that speeds up when the fuse is short, plus sparks off the fuse
+      const beat = () => { if (!this.el) return; const d = this.d; sound.play('tick'); buzz(d ? 25 : 12); this.el.querySelector('.prompt')?.animate([{ transform: 'scale(1.04)' }, { transform: 'none' }], { duration: 160 }); this.hb = setTimeout(beat, d ? 300 : 800); };
+      this.hb = setTimeout(beat, 500);
+      this.sp = setInterval(() => { const b = this.el?.querySelector('.bombimg'); if (!b) return; const r = b.getBoundingClientRect(); fx.burst(r.left + r.width * 0.74, r.top + r.height * 0.09, { n: this.d ? 5 : 2, colors: ['#FFE600', '#FF8A00', '#fff'], speed: 240, size: 2, life: 0.4, g: 500 }); }, 110);
+      this.el = el;
+    },
+    update(s) { const d = !!s.game?.holding?.danger; this.el.classList.toggle('danger-scr', d); $('#vig').className = 'vig' + (d ? ' bad' : ''); if (d && !this.d) { buzz([40, 40, 40, 40, 40]); fx.pop('HURRY!', fx.w / 2, fx.h * 0.12, '#FF4D4D', 34); } this.d = d; },
+    event(m) {
+      const fb = this.el?.querySelector('.fb'); if (!fb) return;
+      if (m.k === 'nope') { fb.textContent = m.why === 'used' ? 'Already said! Try another' : `Hmm, “${(this.last || '').toUpperCase()}” doesn’t count`; fb.style.color = '#ff8080'; this.el.querySelector('.bf').classList.add('shake'); setTimeout(() => this.el?.querySelector('.bf')?.classList.remove('shake'), 400); buzz(60); sound.play('nope'); }
+    },
+    exit() { clearTimeout(this.hb); clearInterval(this.sp); this.el = null; $('#vig').className = 'vig'; },
+  };
+  return {
+    build(el) {
+      el.classList.add('center');
+      const status = !g.alive ? `<div class="hx" style="color:#ff4d4d">BOOM.</div><div class="sub">You’re out${g.place ? ` in ${ord(g.place)} place` : ''}. Heckle from the sidelines:</div>`
+        : g.sub === 'ready' ? `<div class="hx">ROUND ${g.round}</div><div class="sub">${g.aliveCount} left. If the bomb lands on you, name a thing that fits, fast.</div>`
+        : g.sub === 'roundEnd' ? `<div class="hx" style="color:#b6ff00">${g.winner ? (g.winner === S.me.name ? 'YOU WIN!' : esc(g.winner) + ' WINS') : 'SURVIVED!'}</div><div class="sub">${g.aliveCount} still standing</div>`
+        : `<div class="hx" style="color:#b6ff00">SAFE…</div><div class="sub">for now. The bomb is with ${esc((g.holders || []).join(' and '))}.</div>`;
+      el.innerHTML = `${status}<div class="reacts" style="width:100%">${REACTS.map(([w, c], i) => `<button data-r="${i}" style="--c:${c}">${w}</button>`).join('')}</div>`;
+      el.querySelector('.reacts').onclick = (e) => { const b = e.target.closest('button'); if (b) { input({ k: 'react', r: +b.dataset.r }); buzz(10); const r = b.getBoundingClientRect(); fx.pop(REACTS[+b.dataset.r][0], r.left + r.width / 2, r.top - 8, REACTS[+b.dataset.r][1], 24, 0.8); } };
+      if (!g.alive && g.sub !== 'ready') buzz(300);
+      this.el = el;
+    },
+    update(s) { /* holders text refreshes via key when bombs move */ const sub = this.el.querySelector('.sub'); if (s.game.alive && s.game.sub === 'live' && sub) sub.textContent = `for now. The bomb is with ${(s.game.holders || []).join(' and ')}.`; },
+  };
+}
+
+setInterval(() => cur?.update?.(S), 250);
+render();

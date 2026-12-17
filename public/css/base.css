@@ -1,0 +1,22 @@
+@font-face { font-family: 'Bungee'; src: url(../assets/fonts/bungee.woff2) format('woff2'); font-display: block; }
+@font-face { font-family: 'Monoton'; src: url(../assets/fonts/monoton.woff2) format('woff2'); font-display: block; }
+@font-face { font-family: 'Rubik'; src: url(../assets/fonts/rubik.woff2) format('woff2'); font-weight: 300 900; font-display: block; }
+:root {
+  --ink: #0b0620; --ink2: #150c36; --pink: #FF2E88; --cyan: #00E5FF; --lime: #B6FF00; --yellow: #FFE600; --orange: #FF8A00; --red: #FF4D4D; --violet: #A259FF;
+  --glow-pink: 0 0 8px #ff2e88, 0 0 24px #ff2e88aa, 0 0 60px #ff2e8866;
+  --glow-cyan: 0 0 8px #00e5ff, 0 0 24px #00e5ffaa, 0 0 60px #00e5ff66;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+html, body { background: var(--ink); color: #fff; font-family: 'Rubik', system-ui, sans-serif; overflow: hidden; height: 100%; }
+.display { font-family: 'Bungee', 'Rubik', sans-serif; letter-spacing: .02em; }
+.logo-font { font-family: 'Monoton', 'Bungee', sans-serif; font-weight: 400; }
+.av { display: inline-block; line-height: 0; }
+.av svg { width: 100%; height: 100%; overflow: visible; }
+@keyframes flicker { 0%, 19%, 21%, 23%, 55%, 57%, 100% { opacity: 1 } 20%, 22%, 56% { opacity: .35 } }
+@keyframes pulse { 0%, 100% { transform: scale(1) } 50% { transform: scale(1.06) } }
+@keyframes bob { 0%, 100% { transform: translateY(0) } 50% { transform: translateY(-8px) } }
+@keyframes popIn { 0% { transform: scale(.2) rotate(-12deg); opacity: 0 } 60% { transform: scale(1.15) rotate(4deg); opacity: 1 } 100% { transform: scale(1) rotate(0) } }
+@keyframes slideUp { from { transform: translateY(40px); opacity: 0 } to { transform: none; opacity: 1 } }
+@keyframes blink { 50% { opacity: 0 } }
+@keyframes spin { to { transform: rotate(360deg) } }
+@keyframes shimmer { from { background-position: 0 0 } to { background-position: 200% 0 } }

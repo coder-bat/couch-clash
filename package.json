@@ -1,0 +1,24 @@
+{
+  "name": "couch-clash",
+  "version": "2.0.0",
+  "description": "A neon TV + phones party arcade: four games for up to 16 players, no app to install",
+  "license": "MIT",
+  "private": true,
+  "type": "commonjs",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "demo": "node server.js --bots 14 --demo",
+    "test": "node test/sim.js 8123 14"
+  },
+  "keywords": [
+    "party-game",
+    "jackbox-style",
+    "websocket",
+    "multiplayer",
+    "couch",
+    "tv"
+  ]
+}

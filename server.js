@@ -23,6 +23,8 @@ const START_BOTS = +argVal('--bots', 0);
 const DEMO = process.argv.includes('--demo'); // bots run the whole show by themselves (for trying it solo)
 const PUBLIC_URL = process.env.PUBLIC_URL || argVal('--url', '');
 const MAX_PLAYERS = 16;
+const BOUNTY = 150; // what the night's leader loses to whoever beats them in a game
+const HEAD_START = 100; // on a rematch, everyone but last night's champ starts with this
 const NUM_AVATARS = 16;
 const PUB = path.join(__dirname, 'public');
 
@@ -55,6 +57,8 @@ class Room {
     this.bots = [];
     this.botShared = { autoHost: DEMO };
     this.seq = 0;
+    this.night = 1; // rematches keep counting nights; series wins live on each player
+    this.lastChamp = null;
     this.lastTick = Date.now();
     setInterval(() => this.tick(), 50);
     setInterval(() => this.sendAll({ t: 'time', now: Date.now() }), 5000);
@@ -94,11 +98,11 @@ class Room {
     if (m.t === 'emote') return this.emote(p, m);
     if (m.t === 'in' && this.game && this.phase === 'play' && this.game.has(p.id)) this.game.input(p, m);
   }
-  // Lobby and between-game reactions: a bubble pops over the player's critter on the TV.
+  // Reactions: a bubble pops over the player's critter on the TV. Open in every phase, so whoever
+  // is waiting (knocked out, picked last, finished first) can still shout at the screen.
   emote(p, m) {
-    if (this.phase === 'play') return;
     const now = Date.now();
-    if (now - (p.lastEmote || 0) < 550) return;
+    if (now - (p.lastEmote || 0) < (this.phase === 'play' ? 900 : 550)) return;
     p.lastEmote = now;
     this.sendTv({ t: 'ev', k: 'emote', id: p.id, e: Math.max(0, Math.min(7, m.e | 0)) });
   }
@@ -111,7 +115,7 @@ class Room {
       if (this.players.size >= MAX_PLAYERS) { this.prune(); }
       if (this.players.size >= MAX_PLAYERS) { conn.send(JSON.stringify({ t: 'err', k: 'full' })); return; }
       const name = cleanName(m.name) || 'PLAYER';
-      p = { id: pid, name: this.uniqueName(name), avatar: this.freeSlot('avatar', m.avatar), color: this.freeSlot('color', m.color), score: 0, connected: false, conn: null, joinedAt: ++this.seq, bot: !!m.bot };
+      p = { id: pid, name: this.uniqueName(name), avatar: this.freeSlot('avatar', m.avatar), color: this.freeSlot('color', m.color), score: this.night > 1 ? HEAD_START : 0, series: 0, connected: false, conn: null, joinedAt: ++this.seq, bot: !!m.bot };
       this.players.set(pid, p);
     } else if (m.name && this.phase === 'lobby') {
       const nm = cleanName(m.name); if (nm && nm !== p.name) p.name = this.uniqueName(nm, p.id);
@@ -167,13 +171,13 @@ class Room {
       case 'lobby': if (a === 'start' || a === 'next') this.setPhase('select'); break;
       case 'select':
         if (a === 'pick' && GAMES[m.game]) this.startIntro(m.game);
-        else if (a === 'final') this.setPhase('final', 0, { board: this.board() });
-        else if (a === 'next') { const g = GAME_ORDER.find((x) => !this.played.includes(x)); if (g) this.startIntro(g); else this.setPhase('final', 0, { board: this.board() }); }
+        else if (a === 'final') this.toFinal();
+        else if (a === 'next') { const g = GAME_ORDER.find((x) => !this.played.includes(x)); if (g) this.startIntro(g); else this.toFinal(); }
         break;
       case 'intro': if (a === 'next' || a === 'skip') this.startGame(); break;
       case 'results': if (a === 'next') this.toScoreboard(); break;
       case 'scoreboard': if (a === 'next') this.afterBoard(); break;
-      case 'final': if (a === 'again' || a === 'next') { for (const q of this.players.values()) q.score = 0; this.played = []; this.setPhase('lobby'); } break;
+      case 'final': if (a === 'again' || a === 'next') this.rematch(); break;
     }
   }
   setPhase(phase, secs = 0, data = {}) {
@@ -198,15 +202,59 @@ class Room {
   gameOver({ awards, rows, ...extra }) {
     const prev = {};
     for (const p of this.players.values()) prev[p.id] = p.score;
+    const crowned = this.crownId();
     for (const [id, pts] of Object.entries(awards)) { const p = this.players.get(id); if (p) p.score += pts; }
     if (!this.played.includes(this.gameId)) this.played.push(this.gameId);
     rows.sort((a, b) => b.pts - a.pts);
+    const bounty = this.claimBounty(crowned, rows);
     const gid = this.gameId;
     this.game = null;
-    this.setPhase('results', 11, { game: gid, rows, prev, ...extra });
+    this.setPhase('results', 11, { game: gid, rows, prev, bounty, ...extra });
   }
-  toScoreboard() { this.setPhase('scoreboard', 16, { prev: this.phaseData.prev || {}, game: this.phaseData.game, board: this.board() }); }
-  afterBoard() { if (this.played.length >= GAME_ORDER.length) this.setPhase('final', 0, { board: this.board() }); else this.setPhase('select'); }
+  // The crown sits on the night's outright leader. Anyone who wins a game the crown holder played in
+  // steals a bounty off them, so the leader always has a target on their back.
+  crownId() {
+    const b = this.board();
+    if (!b.length || b[0].score <= 0 || (b[1] && b[1].score === b[0].score)) return null;
+    return b[0].id;
+  }
+  claimBounty(crowned, rows) {
+    if (!crowned || rows.length < 3 || !rows.some((r) => r.id === crowned)) return null;
+    const top = rows[0], mine = rows.find((r) => r.id === crowned);
+    if (top && mine && top.team != null && top.team === mine.team) return null; // no stealing from your own teammate
+    if (!top || top.id === crowned || top.pts <= (rows.find((r) => r.id === crowned) || {}).pts) return null;
+    const from = this.players.get(crowned), to = this.players.get(top.id);
+    if (!from || !to) return null;
+    const pts = Math.min(BOUNTY, Math.max(0, from.score));
+    if (!pts) return null;
+    from.score -= pts; to.score += pts;
+    return { from: from.id, to: to.id, pts };
+  }
+  toScoreboard() { this.setPhase('scoreboard', 16, { prev: this.phaseData.prev || {}, game: this.phaseData.game, board: this.board(), crown: this.crownId(), grudge: this.grudge(), bounty: this.phaseData.bounty || null }); }
+  // Two people at the top within a whisker of each other: the TV calls it out.
+  grudge() {
+    const b = this.board().filter((r) => (this.players.get(r.id) || {}).connected);
+    if (b.length < 3 || b[0].score <= 0) return null;
+    const gap = b[0].score - b[1].score;
+    return gap <= Math.max(80, b[0].score * 0.12) ? [b[0].id, b[1].id] : null;
+  }
+  afterBoard() { if (this.played.length >= GAME_ORDER.length) this.toFinal(); else this.setPhase('select'); }
+  toFinal() {
+    const board = this.board();
+    const champ = board[0] && board[0].score > 0 ? this.players.get(board[0].id) : null;
+    // Count each night's win once, even if the host goes back to the lobby and crowns again.
+    // If the host crowns again later the same night with a new leader, the star moves to them.
+    if (this.crownedNight === this.night && this.lastChamp !== (champ ? champ.id : null)) { const old = this.players.get(this.lastChamp); if (old && old.series) old.series--; this.crownedNight = null; }
+    if (this.crownedNight !== this.night) { this.crownedNight = this.night; if (champ) champ.series = (champ.series || 0) + 1; this.lastChamp = champ ? champ.id : null; }
+    this.setPhase('final', 0, { board, night: this.night, champ: champ ? champ.id : null });
+  }
+  // Run it back: a new night with the series tally kept and a head start for everyone but the champ.
+  rematch() {
+    this.night++;
+    for (const q of this.players.values()) q.score = q.id === this.lastChamp ? 0 : HEAD_START;
+    this.played = [];
+    this.setPhase('lobby');
+  }
   board() { return [...this.players.values()].sort((a, b) => b.score - a.score || a.joinedAt - b.joinedAt).map((p) => ({ id: p.id, score: p.score })); }
   // ---------- bots ----------
   setBots(n) {
@@ -242,21 +290,25 @@ class Room {
   }
   playersOut() {
     return [...this.players.values()].sort((a, b) => a.joinedAt - b.joinedAt)
-      .map((p) => ({ id: p.id, name: p.name, avatar: p.avatar, color: p.color, score: p.score, on: p.connected, host: !!p.host, bot: !!p.bot }));
+      .map((p) => ({ id: p.id, name: p.name, avatar: p.avatar, color: p.color, score: p.score, on: p.connected, host: !!p.host, bot: !!p.bot, series: p.series || 0, crown: p.id === this._crown }));
   }
   tvSnap() {
-    return { t: 'state', s: { code: this.code, join: this.join, phase: this.phase, ends: this.phaseEnds, data: this.phaseData, players: this.playersOut(), gameId: this.gameId, played: this.played, game: this.phase === 'play' && this.game ? this.game.tvState() : null } };
+    return { t: 'state', s: { code: this.code, join: this.join, night: this.night, champ: this.lastChamp, headStart: HEAD_START, bounty: BOUNTY, phase: this.phase, ends: this.phaseEnds, data: this.phaseData, players: this.playersOut(), gameId: this.gameId, played: this.played, game: this.phase === 'play' && this.game ? this.game.tvState() : null } };
   }
   phoneSnap(p) {
     const inGame = !!(this.game && this.phase === 'play' && this.game.has(p.id));
     const data = {};
     if (this.phase === 'intro') data.game = this.phaseData.game;
     if (this.phase === 'results') { const rows = this.phaseData.rows || []; const i = rows.findIndex((r) => r.id === p.id); data.game = this.phaseData.game; data.mine = rows[i] || null; data.rank = i + 1; data.of = rows.length; data.headline = this.phaseData.headline || ''; }
+    if (this.phase === 'results' && this.phaseData.bounty) { const bt = this.phaseData.bounty; data.bounty = { pts: bt.pts, mine: bt.to === p.id ? 1 : bt.from === p.id ? -1 : 0, from: (this.players.get(bt.from) || {}).name, to: (this.players.get(bt.to) || {}).name }; }
     if (this.phase === 'scoreboard' || this.phase === 'final') { const b = this.phaseData.board || this.board(); data.rank = b.findIndex((r) => r.id === p.id) + 1; data.of = b.length; data.leader = b[0] ? (this.players.get(b[0].id) || {}).name : ''; }
+    if (this.phase === 'final') { data.headStart = HEAD_START; data.night = this.night; data.series = p.series || 0; data.champ = this.phaseData.champ === p.id; }
+    const crown = this._crown ? this.players.get(this._crown) : null;
+    data.crown = crown ? { me: crown.id === p.id, name: crown.name, bounty: Math.min(BOUNTY, crown.score) } : null;
     return {
       t: 'state', s: {
         phase: this.phase, ends: this.phaseEnds, gameId: this.gameId, played: this.played, isHost: !!p.host,
-        me: { id: p.id, name: p.name, avatar: p.avatar, color: p.color, score: p.score },
+        me: { id: p.id, name: p.name, avatar: p.avatar, color: p.color, score: p.score, series: p.series || 0 }, night: this.night,
         count: this.roster().length, taken: { avatar: [...this.players.values()].filter((q) => q !== p).map((q) => q.avatar), color: [...this.players.values()].filter((q) => q !== p).map((q) => q.color) },
         bots: this.bots.length, data, inGame, game: inGame ? this.game.phoneState(p) : null,
       },
@@ -264,6 +316,7 @@ class Room {
   }
   flush() {
     this.join = this.join || this.joinInfo();
+    this._crown = this.crownId();
     const tv = JSON.stringify(this.tvSnap());
     for (const c of this.tvs) if (this.lastSent.get(c) !== tv) { this.lastSent.set(c, tv); this.send(c, tv); }
     for (const p of this.players.values()) {

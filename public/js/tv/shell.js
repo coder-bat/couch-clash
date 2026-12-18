@@ -1,11 +1,15 @@
 // Arcade shell scenes: lobby, game select, intro, results, standings, final.
 import { GAMES, ORDER, ICON } from '../common/meta.js';
 import { CRITTERS } from '../common/avatars.js';
+import { CROWN_SVG } from '../common/crown.js';
 
 const h = (html) => { const d = document.createElement('div'); d.innerHTML = html.trim(); return d.firstChild; };
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const secsLeft = (ctx, s) => (s.ends ? Math.max(0, Math.ceil((s.ends - ctx.now()) / 1000)) : 0);
-const CROWN = `<svg class="crown" viewBox="0 0 60 40"><path d="M4 34 L8 8 L20 22 L30 4 L40 22 L52 8 L56 34 Z" fill="#FFE600" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>`;
+const HOSTPILL = '<span class="hostpill">HOST</span>';
+const STARS = (n) => (n > 0 ? `<span class="sstars">${'★'.repeat(Math.min(n, 5))}${n > 5 ? '+' + (n - 5) : ''}</span>` : '');
+const LEAD = (p) => (p.crown ? `<span class="lead">${CROWN_SVG}</span>` : '');
+const nightTag = (s) => (s.night > 1 ? `<div class="nighttag">NIGHT ${s.night}<small>everyone but ${esc((s.players.find((p) => p.id === s.champ) || {}).name || 'last champ')} starts on ${s.headStart}</small></div>` : '');
 const DEFAULT_THEME = { top: '#07021a', mid: '#2a0a52', hor: '#ff2e88', grid: '#ff2e88', sun: ['#ffe600', '#ff2e88'], mtn: '#12063a' };
 export const THEMES = {
   scribble: { top: '#0b0420', mid: '#3a1060', hor: '#ffe600', grid: '#ffe600', sun: ['#fff59a', '#ff2e88'], mtn: '#1a0838' },
@@ -35,17 +39,19 @@ export function lobby(ctx) {
     el.querySelector('.letters').innerHTML = [...s.code].map((c, i) => `<span style="animation:popIn .5s ${i * 0.08}s both">${c}</span>`).join('');
     const ps = s.players.filter((p) => p.on);
     el.querySelector('.roster h2 span').textContent = `${ps.length}/16`;
-    const k = ps.map((p) => p.id + p.name + p.avatar + p.color + (p.host ? 'h' : '')).join('|');
+    const k = ps.map((p) => p.id + p.name + p.avatar + p.color + (p.host ? 'h' : '') + (p.crown ? 'c' : '') + p.series).join('|') + s.night;
     if (k !== key) {
       key = k;
       const grid = el.querySelector('.grid'); grid.innerHTML = '';
       tiles = [];
       for (let i = 0; i < 16; i++) {
         const p = ps[i];
-        const t = p ? h(`<div class="tile full" style="${tileVars(ctx, p)};animation-delay:0s"><div class="av" style="animation-delay:${-i * 0.37}s">${ctx.av(p)}</div><div class="nm">${esc(p.name)}</div>${p.host ? CROWN : ''}</div>`) : h(`<div class="tile empty"></div>`);
+        const t = p ? h(`<div class="tile full" style="${tileVars(ctx, p)};animation-delay:0s"><div class="av" style="animation-delay:${-i * 0.37}s">${ctx.av(p)}</div><div class="nm">${esc(p.name)}</div>${p.host ? HOSTPILL : ''}${LEAD(p)}${STARS(p.series)}</div>`) : h(`<div class="tile empty"></div>`);
         if (p) t.dataset.id = p.id;
         grid.appendChild(t); tiles.push(t);
       }
+      const nt = el.querySelector('.nighttag'); if (nt) nt.remove();
+      if (s.night > 1) el.querySelector('.roster').insertAdjacentHTML('beforeend', nightTag(s));
     }
     const hint = el.querySelector('.hosthint');
     const host = ps.find((p) => p.host);
@@ -136,7 +142,7 @@ export function select(ctx) {
       el = h(`<div class="select"><h1>CHOOSE YOUR GAME</h1><div class="cabs">${ORDER.map((id, i) => {
         const g = GAMES[id], done = s.played.includes(id);
         return `<div class="cab${done ? ' cleared' : ''}" data-g="${id}" style="--c1:${g.c1};--c2:${g.c2};animation-delay:${i * 0.09}s"><div class="body"></div><div class="rim"></div><div class="marquee">${g.lines.join('<br>')}</div><div class="scr"><canvas width="306" height="226"></canvas></div><div class="deck"><div class="stick"></div><div class="btns"><i></i><i></i></div></div><div class="tagline">${esc(g.tag)}</div><div class="num">${done ? 'PLAYED' : 'PRESS ' + (i + 1)}</div></div>`;
-      }).join('')}</div><div class="foot-hint">${host ? esc(host.name) + ' picks on their phone' : 'Press 1–4 to pick'} · ${s.played.length}/${ORDER.length} played</div></div>`);
+      }).join('')}</div><div class="foot-hint">${host ? esc(host.name) + ' picks on their phone' : 'Press 1–4 to pick'} · ${s.played.length}/${ORDER.length} played${s.night > 1 ? ' · NIGHT ' + s.night : ''}</div>${(() => { const c = s.players.find((p) => p.crown); return c ? `<div class="crowntag" style="--c:${ctx.col(c)}"><span class="lead">${CROWN_SVG}</span><div><b>${esc(c.name)}</b> wears the crown<small>Beat them in the next game to steal ${Math.min(s.bounty, c.score)}</small></div></div>` : ''; })()}</div>`);
       root.appendChild(el);
       cvs = [...el.querySelectorAll('.cab')].map((c) => ({ id: c.dataset.g, x: c.querySelector('canvas').getContext('2d') }));
       ctx.sound.play('chat');
@@ -202,6 +208,12 @@ export function results(ctx) {
         <div class="restlist">${rows.slice(3, 14).map((r, i) => { const p = ctx.P(r.id); return `<div class="rrow" style="--c:${ctx.col(p)};animation-delay:${1.6 + i * 0.07}s"><div class="rk">${i + 4}</div><div class="av">${ctx.av(p)}</div><div><div class="nm" style="color:${ctx.col(p)}">${esc(p?.name)}</div><div class="nt">${esc(r.note || '')}</div></div><div class="pt">+${r.pts}</div></div>`; }).join('')}</div>
         <div class="foot-hint" style="left:auto;right:40px;width:auto">Standings next</div></div>`);
       if (rows.length <= 3) el.querySelector('.podium').style.left = '550px';
+      const bt = s.data.bounty;
+      if (bt) {
+        const a = ctx.P(bt.from), b = ctx.P(bt.to);
+        el.insertAdjacentHTML('beforeend', `<div class="bountybar"><div class="who" style="--c:${ctx.col(b)}"><div class="av">${ctx.av(b)}</div><b>${esc(b?.name)}</b></div><div class="mid"><span class="lead">${CROWN_SVG}</span><h3>BOUNTY CLAIMED</h3><p>+${bt.pts} stolen</p><div class="coins">${'<i></i>'.repeat(6)}</div></div><div class="who loser" style="--c:${ctx.col(a)}"><div class="av">${ctx.av(a)}</div><b>${esc(a?.name)}</b></div></div>`);
+        setTimeout(() => { ctx.sound.play('coin'); setTimeout(() => ctx.sound.play('coin'), 140); setTimeout(() => ctx.sound.play('crowd'), 300); }, 2600);
+      }
       root.appendChild(el);
       ctx.sound.play('drumroll');
       setTimeout(() => { ctx.sound.play('fanfare'); ctx.fx.cannon(80, 1080, -Math.PI / 3); ctx.fx.cannon(1840, 1080, -Math.PI * 2 / 3); }, 1500);
@@ -224,11 +236,18 @@ export function scoreboard(ctx) {
       const box = el.querySelector('.rows');
       rows = board.map((b) => {
         const p = ctx.P(b.id), c = ctx.col(p), from = prev[b.id] ?? 0;
-        const r = h(`<div class="brow" style="--c:${c};--c2:${c}55"><div class="rk"></div><div class="av">${ctx.av(p)}</div><div class="nm">${esc(p?.name)}</div><div class="trk"><div class="fill"></div></div><div class="sc">${from}</div><div class="gain">+${b.score - from}</div></div>`);
+        const r = h(`<div class="brow" style="--c:${c};--c2:${c}55"><div class="rk"></div><div class="av">${ctx.av(p)}${b.id === s.data.crown ? `<span class="lead">${CROWN_SVG}</span>` : ''}</div><div class="nm">${esc(p?.name)}${(p?.series || 0) ? STARS(p.series) : ''}</div><div class="trk"><div class="fill"></div></div><div class="sc">${from}</div><div class="gain">${b.score - from < 0 ? '−' + (from - b.score) : '+' + (b.score - from)}</div></div>`);
         box.appendChild(r);
         return { el: r, from, to: b.score, max, oldRank: before.findIndex((x) => x.id === b.id), newRank: board.indexOf(b), step };
       });
       for (const r of rows) { r.el.style.transform = `translateY(${r.oldRank * step}px)`; r.el.querySelector('.rk').textContent = r.oldRank + 1; r.el.querySelector('.fill').style.width = (r.from / max) * 100 + '%'; r.el.style.animation = `browIn .5s ${r.oldRank * 0.04}s both`; }
+      const gr = s.data.grudge;
+      if (gr && gr.length === 2) {
+        const [a, b] = gr.map((id) => ctx.P(id));
+        el.classList.add('hasgrudge'); // rows slide left so the card never covers the scores
+        el.insertAdjacentHTML('beforeend', `<div class="grudge"><h3>GRUDGE MATCH</h3><div class="vs"><span style="--c:${ctx.col(a)}"><i>${ctx.av(a)}</i>${esc(a?.name)}</span><b>VS</b><span style="--c:${ctx.col(b)}"><i>${ctx.av(b)}</i>${esc(b?.name)}</span></div><p>Only ${Math.abs((a?.score || 0) - (b?.score || 0))} points apart</p></div>`);
+        setTimeout(() => ctx.sound.play('stamp'), 4200);
+      }
       root.appendChild(el); t0 = performance.now(); phase = 0;
     },
     render() {
@@ -265,10 +284,10 @@ export function final(ctx) {
       const board = (s.data.board || []).map((b) => ({ ...b, pts: b.score }));
       const champ = ctx.P(board[0]?.id);
       el = h(`<div class="final"><h1 style="color:#fff;text-shadow:0 0 14px #ffe600,0 0 50px #ff2e88">CHAMPION OF THE COUCH</h1>
-        <div class="champ">${esc(champ?.name || '')}</div>
+        <div class="champ">${esc(champ?.name || '')}${champ && champ.series > 1 ? `<small>${champ.series} NIGHTS WON ${STARS(champ.series)}</small>` : ''}</div>
         <div class="podium" style="left:550px;top:230px;height:640px">${podiumHTML(ctx, board)}</div>
         <div class="others">${board.slice(3).map((b, i) => { const p = ctx.P(b.id); return `<div style="animation:slideUp .5s ${2.4 + i * 0.06}s both"><span style="color:#8f7fd0">${i + 4}</span><span class="av">${ctx.av(p)}</span>${esc(p?.name)} <span style="color:var(--yellow)">${b.score}</span></div>`; }).join('')}</div>
-        <div class="foot-hint" style="bottom:auto;top:232px;font-size:22px;opacity:.8">Host can tap PLAY AGAIN</div></div>`);
+        <div class="foot-hint" style="bottom:112px;font-size:22px;opacity:.85">Host can tap RUN IT BACK · night ${(s.night || 1) + 1} gives everyone else a ${s.headStart || 100} point head start</div></div>`);
       root.appendChild(el);
       ctx.sound.play('drumroll');
       setTimeout(() => { ctx.sound.play('fanfare'); ctx.sound.play('cheer'); ctx.fx.confetti(240); ctx.fx.shake(14, 0.5); }, 1800);

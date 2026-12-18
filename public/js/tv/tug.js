@@ -1,21 +1,78 @@
 // Tug Wars on the TV: two neon teams, one glowing rope, a crackling pit in the middle.
 import { avatarImage, COLORS } from '../common/avatars.js';
 import { THEMES } from './shell.js';
+import { CREST, drawCrown } from '../common/crown.js';
+
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 const W = 1920, H = 1080, CX = 960, RY = 640, SPAN = 560;
 export default function tug(ctx) {
-  let el, cv, x, st = {}, p = 0, pT = 0, v = 0, rate = [0, 0], t = 0, lastSec = -1, lastSub = '', embers = [];
+  let el, cv, x, dr, dkey = '', st = {}, p = 0, pT = 0, v = 0, rate = [0, 0], t = 0, lastSec = -1, lastSub = '', embers = [];
   const lerp = (a, b, k) => a + (b - a) * k;
+  // ---- schoolyard draft: captains pick live, cards fly across, the pool begs
+  const dcard = (id, cls = '', style = '') => { const pl = ctx.P(id); if (!pl) return ''; return `<div class="dc ${cls}" data-id="${esc(id)}" style="--c:${ctx.col(pl)};${style}"><div class="av">${ctx.av(pl)}</div><b>${esc(pl.name)}</b>${pl.crown ? '<i class="dcrown"></i>' : ''}</div>`; };
+  function draft(g) {
+    const d = g.draft; el.classList.toggle('drafting', !!d);
+    if (!d) { if (dr && !dr.classList.contains('out')) { dr.classList.add('out'); setTimeout(() => dr?.remove(), 700); dr = null; const lp = ctx.P(g.lastPick); if (lp) setTimeout(() => ctx.toast(`${lp.name} went last. Underdog bonus if their team wins!`), 600); } return; }
+    if (!dr) {
+      dr = document.createElement('div'); dr.className = 'draft';
+      dr.innerHTML = `<div class="dhead"><h1>SCHOOLYARD DRAFT</h1><p>The two lowest scores are captains. They pick the teams, live.</p></div>
+        ${[0, 1].map((t) => `<div class="dside s${t}" style="--tc:${g.teams[t].color}"><div class="crest">${CREST[t](g.teams[t].color)}</div><h2>${g.teams[t].name}</h2><div class="cap"></div><div class="turn"><span>PICKING</span>${ctx.ringHTML()}</div><div class="mem"></div></div>`).join('')}
+        <div class="dpool"></div>`;
+      el.appendChild(dr);
+      ctx.sound.play('drumroll');
+    }
+    const k = JSON.stringify([d.pool, g.members, d.turn]);
+    if (k === dkey) return; dkey = k;
+    for (const t of [0, 1]) {
+      const side = dr.querySelector('.s' + t);
+      side.classList.toggle('on', d.turn === t);
+      side.querySelector('.cap').innerHTML = dcard(d.captains[t], 'big');
+      side.querySelector('.mem').innerHTML = g.members[t].filter((id) => id !== d.captains[t]).map((id) => dcard(id, 'sm')).join('');
+    }
+    const pool = dr.querySelector('.dpool');
+    pool.innerHTML = d.pool.map((id, i) => dcard(id, '', `animation-delay:${-i * 0.23}s`)).join('');
+    const cap = ctx.P(d.captains[d.turn]);
+    dr.querySelector('.dhead p').textContent = cap ? `${cap.name} is picking for ${g.teams[d.turn].name}. ${d.pool.length} left in the pool.` : '';
+  }
+  function picked(m) {
+    if (!dr) return;
+    const c = dr.querySelector(`.dpool .dc[data-id="${CSS.escape(m.id)}"]`);
+    const tm = st.teams?.[m.team] || { color: '#fff', name: '' };
+    const a = document.querySelector('#app').getBoundingClientRect(), k = 1920 / a.width;
+    const tx = m.team ? 1680 : 240, ty = 640;
+    if (c) {
+      const r = c.getBoundingClientRect(); const cx = (r.left + r.width / 2 - a.left) * k, cy = (r.top + r.height / 2 - a.top) * k;
+      const fly = c.cloneNode(true); fly.classList.add('fly'); fly.style.left = (cx - 80) + 'px'; fly.style.top = (cy - 90) + 'px'; el.appendChild(fly);
+      c.style.visibility = 'hidden';
+      fly.animate([{ transform: 'scale(1) rotate(0)' }, { transform: `translate(${(tx - cx) * 0.5}px, ${(ty - cy) * 0.5 - 160}px) scale(1.5) rotate(${m.team ? 8 : -8}deg)`, offset: 0.45 }, { transform: `translate(${tx - cx}px, ${ty - cy}px) scale(.5) rotate(${m.team ? 20 : -20}deg)`, opacity: 0.2 }], { duration: 750, easing: 'cubic-bezier(.3,.7,.4,1)' }).onfinish = () => fly.remove();
+      ctx.fx.burst(cx, cy, { n: 40, colors: [tm.color, '#fff'], speed: 700 });
+    }
+    setTimeout(() => { ctx.fx.burst(tx, ty, { n: 60, colors: [tm.color, '#fff', '#ffe600'], speed: 800 }); ctx.fx.ring(tx, ty, tm.color, 260, 0.5, 12); }, 700);
+    const pl = ctx.P(m.id);
+    ctx.sound.play(m.last ? 'nope' : 'coin'); setTimeout(() => ctx.sound.play('crowd'), 300);
+    if (m.last) ctx.banner(`${esc(pl?.name || '')}<small>PICKED LAST. UNDERDOG!</small>`, tm.color, { size: 100, top: 420 });
+    else if (m.n === 1) ctx.banner(`${esc(pl?.name || '')}<small>FIRST PICK!</small>`, tm.color, { size: 110, top: 420 });
+  }
+  function plea(m) {
+    const c = dr?.querySelector(`.dpool .dc[data-id="${CSS.escape(m.id)}"]`); if (!c) return;
+    c.animate([{ transform: 'rotate(0) scale(1)' }, { transform: 'rotate(-10deg) scale(1.15)' }, { transform: 'rotate(10deg) scale(1.15)' }, { transform: 'rotate(-6deg) scale(1.1)' }, { transform: 'none' }], { duration: 520 });
+    c.querySelector('.pb')?.remove();
+    const b = document.createElement('div'); b.className = 'pb'; b.textContent = ['PICK ME!', 'ME! ME!', 'PLEASE!', 'I’M FAST!', 'OVER HERE!'][(Math.random() * 5) | 0]; c.appendChild(b);
+    setTimeout(() => b.remove(), 1200);
+    ctx.sound.play('pop', { pitch: (Math.random() * 6) | 0 });
+  }
   function hud(s) {
     const g = s.game || {}; st = g;
     if (!g.teams) return;
+    draft(g);
     const pip = (n, col) => `<div class="pips" style="color:${col}">${[0, 1].map((i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</div>`;
     el.querySelector('.score').innerHTML = `<div class="team" style="color:${g.teams[0].color};text-shadow:0 0 16px ${g.teams[0].color}">${g.teams[0].name}${pip(g.wins[0], g.teams[0].color)}</div>
       <div class="mid">ROUND ${g.round}${ctx.ringHTML()}</div>
       <div class="team" style="color:${g.teams[1].color};text-shadow:0 0 16px ${g.teams[1].color}">${pip(g.wins[1], g.teams[1].color)}${g.teams[1].name}</div>`;
     if (g.sub !== lastSub) {
       lastSub = g.sub;
-      if (g.sub === 'ready') { pT = 0; p = 0; v = 0; ctx.banner(`ROUND ${g.round}`, '#fff', { size: 120, top: 330 }); ctx.sound.play('whoosh'); }
+      if (g.sub === 'ready') { pT = 0; p = 0; v = 0; setTimeout(() => ctx.banner(`ROUND ${g.round}`, '#fff', { size: 120, top: 330 }), g.round === 1 ? 700 : 0); ctx.sound.play('whoosh'); }
     }
     if (g.pos != null) pT = g.pos;
   }
@@ -32,6 +89,7 @@ export default function tug(ctx) {
     x.save(); x.translate(baseX, y); x.rotate(lean);
     x.fillStyle = 'rgba(0,0,0,.35)'; x.beginPath(); x.ellipse(0, 70 + bob, 46, 12, 0, 0, 7); x.fill();
     if (img.complete && img.naturalWidth) x.drawImage(img, -55, -75, 110, 110);
+    if (pl.crown) drawCrown(x, 0, -62, 110, t + i);
     x.restore();
     x.font = '700 18px Bungee'; x.textAlign = 'center'; x.fillStyle = COLORS[pl.color % 16];
     x.fillText(pl.name.slice(0, 9), baseX, RY + 80 + (i % 2) * 22);
@@ -42,6 +100,7 @@ export default function tug(ctx) {
     p = lerp(p, pT, 1 - Math.exp(-dt * 12));
     const g = st; if (!g.teams) return;
     x.setTransform(1, 0, 0, 1, 0, 0); x.shadowBlur = 0; x.globalAlpha = 1; x.clearRect(0, 0, W, H);
+    if (g.sub === 'draft') { ctx.setRing(dr?.querySelector('.dside.on .ring'), g.draft?.ends, g.draft?.dur || 10); return; }
     // arena floor
     const fl = x.createLinearGradient(0, RY - 40, 0, H);
     fl.addColorStop(0, 'rgba(10,4,30,.0)'); fl.addColorStop(0.25, 'rgba(10,4,30,.75)'); fl.addColorStop(1, 'rgba(5,2,16,.95)');
@@ -102,6 +161,8 @@ export default function tug(ctx) {
     update(s) { hud(s); },
     frame(m) { if (m.k === 'f') { pT = m.p; v = m.v; rate = m.r; } },
     event(m) {
+      if (m.k === 'picked') return picked(m);
+      if (m.k === 'plea') return plea(m);
       if (m.k === 'go') { ctx.sound.play('go'); ctx.banner('PULL!', '#fff', { top: 320 }); ctx.fx.shake(12, 0.3); }
       else if (m.k === 'overtime') { ctx.sound.play('buzz'); ctx.banner('OVERTIME!', '#ff4d4d', { size: 120, top: 330 }); }
       else if (m.k === 'round') {

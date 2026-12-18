@@ -12,8 +12,10 @@ export const GAMES = {
     how: [['holster', 'Your duel? Phone down by your side, thumb on the screen. That’s your holster'], ['draw', 'The TV yells DRAW: lift and slam the screen. Too early is a misfire'], ['chips', 'Not dueling? Bet chips on who wins, then scream for them']] },
   freeze: { name: 'FREEZE!', lines: ['FREEZE!'], c1: '#7FF3FF', c2: '#FF66F5', music: 'freeze', tag: 'Dance till the music dies. Then don’t move a muscle.',
     how: [['fzbeat', 'Music on: dance! Tap your phone to the beat'], ['fzhold', 'Music stops? Thumb down and hold dead still till it’s back'], ['fzice', 'Wobble or freeze too late and you’re ice. Then tempt the rest']] },
+  hotseat: { name: 'HOT SEAT', lines: ['HOT', 'SEAT'], c1: '#FF5FA8', c2: '#FFB000', music: 'hotseat', tag: 'One of you spills. The rest of you guess.',
+    how: [['chair', 'Someone takes the hot seat and secretly sets a dial about themselves'], ['talk', 'Grill them out loud! They can only answer with buttons'], ['dial', 'Lock your guess. Closest scores, dead on scores big']] },
 };
-export const ORDER = ['scribble', 'tug', 'zoomies', 'boom', 'quickdraw', 'freeze'];
+export const ORDER = ['scribble', 'tug', 'zoomies', 'boom', 'quickdraw', 'freeze', 'hotseat'];
 
 const S = (c, inner) => `<svg viewBox="0 0 100 100" fill="none" stroke="${c}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" style="filter:drop-shadow(0 0 6px ${c})">${inner}</svg>`;
 export const ICON = {
@@ -35,6 +37,9 @@ export const ICON = {
   fzbeat: (c) => S(c, `<path d="M38 70 L38 18 L78 10 L78 60"/><ellipse cx="29" cy="72" rx="11" ry="8" fill="${c}"/><ellipse cx="69" cy="62" rx="11" ry="8" fill="${c}"/><path d="M38 30 L78 22"/><path d="M10 92 L22 92 M36 92 L48 92 M62 92 L74 92" stroke="#FF66F5"><animate attributeName="opacity" values="1;.25;1" dur=".5s" repeatCount="indefinite"/></path>`),
   fzhold: (c) => S(c, `<rect x="22" y="40" width="56" height="54" rx="10" stroke-dasharray="6 7"/><path d="M36 64 L36 30 Q36 20 46 20 Q56 20 56 30 L56 52 L68 54 Q78 56 76 66 L72 84 L40 84 Z" fill="#140a2e"/><path d="M50 8 L50 0 M14 22 L8 16 M86 22 L92 16" stroke="#fff"/><circle cx="46" cy="22" r="6" stroke="#FF66F5"><animate attributeName="r" values="6;14;6" dur="1.6s" repeatCount="indefinite"/></circle>`),
   fzice: (c) => S(c, `<rect x="16" y="20" width="68" height="66" rx="14" fill="${c}" fill-opacity=".18"/><path d="M26 32 L40 28 M26 42 L32 40" stroke="#fff"/><circle cx="42" cy="56" r="5" fill="${c}"/><circle cx="60" cy="56" r="5" fill="${c}"/><path d="M42 72 Q51 66 60 72"/><path d="M84 30 L94 22 M84 44 L96 44 M10 70 L16 64" stroke="#FF66F5"/>`),
+  chair: (c) => S(c, `<path d="M24 58 Q20 14 50 12 Q80 14 76 58"/><path d="M28 50 L72 50"/><path d="M14 54 Q14 44 22 44 Q30 44 30 54 L30 76 L14 76 Z M86 54 Q86 44 78 44 Q70 44 70 54 L70 76 L86 76 Z"/><path d="M30 68 L70 68"/><path d="M20 76 L20 88 M80 76 L80 88" stroke="#FFE600"/><path d="M50 -4 L50 6" stroke="#FFE600"/><path d="M36 30 L50 22 L64 30" opacity=".5"/>`),
+  talk: (c) => S(c, `<path d="M10 16 H62 Q68 16 68 22 V46 Q68 52 62 52 H32 L20 64 L22 52 H16 Q10 52 10 46 Z"/><path d="M34 26 Q34 21 39 21 Q44 21 44 26 Q44 30 39 32 L39 36" stroke-width="4"/><circle cx="39" cy="44" r="2.5" fill="${c}"/><path d="M48 58 H84 Q90 58 90 64 V80 Q90 86 84 86 H80 L82 96 L70 86 H54 Q48 86 48 80 Z" stroke="#FFE600"/><path d="M60 72 H78" stroke="#FFE600"/>`),
+  dial: (c) => S(c, `<path d="M14 72 A38 38 0 1 1 86 72"/><path d="M50 72 L72 38" stroke="#FFE600"/><circle cx="50" cy="72" r="7" fill="${c}"/><path d="M20 50 L27 53 M30 30 L36 35 M50 22 L50 30 M70 30 L64 35 M80 50 L73 53" stroke-width="4"/><path d="M30 90 L70 90" opacity=".5"/>`),
   crown: (c = '#FFE600') => `<svg viewBox="0 0 100 70"><path d="M8 60 L14 18 L34 40 L50 6 L66 40 L86 18 L92 60 Z" fill="${c}" stroke="#140a2e" stroke-width="5" stroke-linejoin="round"/><circle cx="50" cy="44" r="7" fill="#FF2E88" stroke="#140a2e" stroke-width="3"/></svg>`,
 };
 

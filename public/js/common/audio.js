@@ -13,6 +13,7 @@ const TRACKS = {
   quickdraw: { bpm: 96, root: 45, scale: 'phryg', chords: [0, 0, 6, 5], kick: 'x.....x.x.......', snare: '....x.......x...', hat: '..x...x...x...x.', bass: 'x..x....x..x....', arp: [0, 7, 12, 10, 7, 3], arpRate: 2, pad: 1, pluck: 1 },
   // FREEZE!: four on the floor disco, played dry (no pads, no reverb) so the cut is dead silence
   freeze:   { bpm: 112, root: 50, scale: 'dorian', chords: [0, 3, 5, 4], kick: 'x...x...x...x...', snare: '....x.......x...', hat: '..x...x...x...x.', bass: 'x.xxx.x.x.xxx.x.', arp: [0, 7, 12, 7, 4, 7, 9, 7], arpRate: 4, pad: 0, pluck: 1, clap: 1 },
+  hotseat:  { bpm: 92, root: 50, scale: 'dorian', chords: [0, 3, 1, 4], kick: 'x.....x...x.....', snare: '....x.......x...', hat: '..x...x...x.x.x.', bass: 'x..x....x.x.....', arp: [0, 4, 7, 9, 7, 4], arpRate: 2, pad: 1, pluck: 1 },
   score:    { bpm: 118, root: 48, scale: 'major', chords: [0, 5, 3, 4], kick: 'x...x...x...x...', snare: '....x.......x...', hat: 'x.x.x.x.x.x.x.x.', bass: 'x..x..x...x..x..', arp: [0, 4, 7, 12, 7, 4], arpRate: 4, pad: 1 },
 };
 
@@ -111,6 +112,8 @@ class Sound {
       case 'chip': this.osc('square', 2200 + Math.random() * 500, t, 0.03, 0.06); this.osc('triangle', 1300 + Math.random() * 300, t + 0.025, 0.06, 0.08); break;
       case 'caw': this.osc('sawtooth', 760, t, 0.16, 0.12, null, { slide: 0.55 }); this.osc('sawtooth', 700, t + 0.22, 0.2, 0.12, null, { slide: 0.5, verb: 0.4 }); this.noiseHit(t, 0.16, 0.08, { f: 1800, q: 2 }); break;
       case 'click': this.osc('square', 1400, t, 0.02, 0.1); this.noiseHit(t, 0.04, 0.2, { type: 'highpass', f: 3000 }); break;
+      case 'notch': this.osc('triangle', 700 + (opt.n || 0) * 45, t, 0.04, 0.1); this.noiseHit(t, 0.02, 0.06, { type: 'highpass', f: 4500 }); break;
+      case 'clunk': this.osc('square', 150, t, 0.14, 0.2, null, { slide: 0.45 }); this.noiseHit(t, 0.09, 0.35, { type: 'lowpass', f: 1800 }); this.osc('sine', 1320, t + 0.09, 0.3, 0.12, null, { verb: 0.4 }); break;
       case 'chat': this.osc('sine', 900 + Math.random() * 300, t, 0.07, 0.06); break;
       // ---- FREEZE!
       case 'scratch': this.noiseHit(t, 0.22, 0.6, { f: 3200, fEnd: 260, q: 2.5 }); this.osc('sawtooth', 700, t, 0.2, 0.18, null, { slide: 0.12 }); this.osc('square', 300, t + 0.05, 0.12, 0.1, null, { slide: 0.3 }); break;

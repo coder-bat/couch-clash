@@ -10,6 +10,7 @@ import { GAVEL_SVG, jarSVG, SLIP_SVG } from './common/court.js';
 import { MOLE_SVG, SHADES_SVG } from './common/mole.js';
 import { ACT as ARC_ACT, POWER as ARC_POWER, BURST_SVG, REMIX_SVG, ROCKET_SVG, PICKPOCKET_SVG, gameIcon } from './common/arc.js';
 import { trophySVG, AWARD_COL, REEL_SVG } from './common/awards.js';
+import { HS_REACTS, HS_HECKLES, chairBack, chairFront, PADLOCK, LAMP, hsStyles } from './common/hotseat.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const root = $('#root');
@@ -141,6 +142,7 @@ function keyOf(s) {
       if (s.gameId === 'tug' && s.gallery) { const gl = s.gallery; return ['moleVote', 'moleReveal'].includes(gl.sub) ? 'tugfan:mole' : `tugfan:${gl.fan}`; }
       if (s.gameId === 'quickdraw' && s.gallery) return qdKey(s.gallery);
       if (s.gameId === 'freeze' && s.gallery) return 'freeze:crew';
+      if (s.gameId === 'hotseat' && s.gallery) return `hsfan:${s.gallery.turn}`;
       return 'spectate';
     }
     const g = s.game;
@@ -149,6 +151,7 @@ function keyOf(s) {
     if (s.gameId === 'zoomies') return `zoomies:${g.race}:${g.sub}`;
     if (s.gameId === 'quickdraw') return qdKey(g);
     if (s.gameId === 'freeze') return g.alive ? (g.sub === 'done' ? 'freeze:win' : 'freeze:pad') : 'freeze:crew';
+    if (s.gameId === 'hotseat') return hsKey(s);
     if (s.gameId === 'boom') return `boom:${g.round}:${g.sub}:${g.alive ? 1 : 0}:${g.holding ? 'h' + g.holding.label + g.holding.swapped + (g.holding.aim ? 'aim' : '') : ''}:${g.judge && !g.holding ? 'j' + g.judge.bomb + ':' + g.judge.win : ''}`;
   }
   if (s.phase === 'court') { const c = s.data.court || {}; return `court:${c.step}:${c.voted ? 1 : 0}:${s.isHost ? 'h' : ''}:${c.q}`; }
@@ -193,6 +196,7 @@ function pickView(s) {
   if (k.startsWith('tugfan:')) return viewTugFan(s);
   if (k.startsWith('quickdraw:')) return viewQuickdraw(s);
   if (k.startsWith('freeze:')) return viewFreeze(s);
+  if (k.startsWith('hsfan:')) return viewHsFan(s);
   if (s.phase === 'lobby') return viewLobby();
   if (s.phase === 'select') return s.data && s.data.vote ? viewVote() : viewSelect();
   if (s.phase === 'intro') return viewIntro();
@@ -201,7 +205,7 @@ function pickView(s) {
   if (s.phase === 'scoreboard') return viewBoard();
   if (s.phase === 'reel') return viewReel();
   if (s.phase === 'final') return viewFinal();
-  if (s.phase === 'play') return ({ scribble: viewScribble, tug: viewTug, zoomies: viewZoomies, boom: viewBoom, quickdraw: viewQuickdraw })[s.gameId](s);
+  if (s.phase === 'play') return ({ scribble: viewScribble, tug: viewTug, zoomies: viewZoomies, boom: viewBoom, quickdraw: viewQuickdraw, freeze: viewFreeze, hotseat: viewHotSeat })[s.gameId](s);
   return viewInfo('…', '');
 }
 // Late joiners are not stuck staring at a wait screen: they cheer the TV like everyone else.
@@ -1920,6 +1924,296 @@ function viewFreezeCrew(s) {
     },
     event(m) {
       if (m.k === 'fzGotEm') { fx.confetti(90, [FZ_PINK, FZ_ICE, '#FFE600', '#fff']); fx.pop('GOT ’EM!', fx.w / 2, fx.h * 0.3, FZ_PINK, 54, 1.5); if (m.name) setTimeout(() => fx.pop(`${String(m.name).toUpperCase()} CRACKED`, fx.w / 2, fx.h * 0.38, FZ_ICE, 24, 1.4), 150); sound.play('fanfare'); }
+    },
+  };
+}
+
+// ============================================================ HOT SEAT (drop 3)
+// One player secretly sets a dial about themselves; the rest grill them out loud, then lock a guess.
+// The phone is just the dial (and the seat's reaction buttons): the question lives on the TV.
+hsStyles();
+const HS_EYE = '<svg viewBox="0 0 64 40"><path d="M4 20 Q32 -6 60 20 Q32 46 4 20 Z" fill="none" stroke="#ffb3d6" stroke-width="5" stroke-linejoin="round"/><circle cx="32" cy="20" r="9" fill="#ffb3d6"/></svg>';
+function hsKey(s) {
+  const g = s.game;
+  if (g.role === 'seat') return `hs:${g.turn}:seat:${g.sub === 'pick' ? 'pick' : g.sub === 'secret' ? 'secret' : g.sub === 'reveal' ? 'reveal' : 'talk'}`;
+  return `hs:${g.turn}:guess:${g.sub === 'pick' ? 'pick' : g.sub === 'secret' ? 'wait' : g.sub === 'reveal' ? 'reveal' : g.locked ? 'locked' : 'dial'}`;
+}
+function viewHotSeat(s) {
+  const g = s.game;
+  if (g.sub === 'pick') return viewHsPick(s);
+  if (g.sub === 'reveal') return viewHsReveal(s);
+  if (g.role === 'seat') return g.sub === 'secret' ? viewHsSecret(s) : viewHsTalk(s);
+  if (g.sub === 'secret') return viewHsWait(s);
+  return g.locked ? viewHsLocked(s) : viewHsDial(s);
+}
+// The armchair with someone's critter in it, under a little spotlight.
+const hsSeatArt = (c, lamp = true) => `<div class="hsp-seatart">${lamp ? `<i class="lamp">${LAMP}</i>` : ''}${chairBack('hsp')}<span class="sit">${avatarSVG(c.avatar, COLORS[c.color % 16])}</span>${chairFront('hsp')}</div>`;
+// A few heckles anyone off the seat can throw at the TV (rate-limited here and on the server).
+function hsHeckles(box) {
+  box.innerHTML = `<div class="elabel">HECKLE FROM THE COUCH</div><div class="hsp-heck">${HS_HECKLES.map(([w, c], i) => `<button data-h="${i}" style="--c:${c}">${w}</button>`).join('')}</div>`;
+  let at = 0;
+  box.querySelector('.hsp-heck').onclick = (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    const now = Date.now(); if (now - at < 1100) { buzz(15); return; } at = now;
+    input({ k: 'heckle', h: +b.dataset.h }); buzz(12); sound.play('pop');
+    const r = b.getBoundingClientRect(); fx.pop(HS_HECKLES[+b.dataset.h][0], r.left + r.width / 2, r.top - 8, HS_HECKLES[+b.dataset.h][1], 24, 0.8);
+    const row = box.querySelector('.hsp-heck'); row.classList.add('cool'); setTimeout(() => row.classList.remove('cool'), 1100);
+  };
+}
+// The dial: a big chunky knob. Drag around it (or tap the ring) and it clicks from notch to notch with a
+// buzz on every one, a heavier thunk at either end. Values snap to the question's step.
+function hsDial(box, d, { value = null, color = meCol(), onChange } = {}) {
+  const steps = Math.max(1, Math.round((d.max - d.min) / d.step));
+  let pos = value == null ? Math.round(steps / 2) : Math.max(0, Math.min(steps, Math.round((value - d.min) / d.step))), idx = pos, on = true;
+  const A0 = 135, SW = 270, rad = (a) => (a * Math.PI) / 180, P = (a, r) => [Math.cos(rad(a)) * r, Math.sin(rad(a)) * r];
+  const angOf = (i) => A0 + (i / steps) * SW;
+  const arcD = (r, a0, a1) => { const [x0, y0] = P(a0, r), [x1, y1] = P(Math.max(a0 + 0.01, a1), r); return `M${x0.toFixed(1)} ${y0.toFixed(1)} A${r} ${r} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${x1.toFixed(1)} ${y1.toFixed(1)}`; };
+  const every = steps > 40 ? 2 : 1;
+  let ticks = '';
+  for (let i = 0; i <= steps; i += every) { const [x0, y0] = P(angOf(i), 142), [x1, y1] = P(angOf(i), i === 0 || i === steps ? 160 : 154); ticks += `<line class="tk" data-i="${i}" x1="${x0.toFixed(1)}" y1="${y0.toFixed(1)}" x2="${x1.toFixed(1)}" y2="${y1.toFixed(1)}"/>`; }
+  let grips = '';
+  for (let i = 0; i < 18; i++) { const a = i * 20; grips += `<rect x="-6" y="-104" width="12" height="20" rx="6" fill="#ffffff22" transform="rotate(${a})"/>`; }
+  box.innerHTML = `<div class="hsd" style="--dc:${color}"><svg viewBox="-172 -172 344 344">
+    <defs><radialGradient id="hsdk" cx=".38" cy=".3" r=".9"><stop offset="0" stop-color="#6b3fb0"/><stop offset=".55" stop-color="#2a1260"/><stop offset="1" stop-color="#120630"/></radialGradient>
+    <radialGradient id="hsdb" cx=".5" cy=".5" r=".5"><stop offset=".8" stop-color="#1a0b40"/><stop offset="1" stop-color="#0b0420"/></radialGradient>
+    <filter id="hsdg" filterUnits="userSpaceOnUse" x="-190" y="-190" width="380" height="380"><feGaussianBlur stdDeviation="7"/></filter></defs>
+    <circle r="166" fill="url(#hsdb)" stroke="${color}" stroke-width="3" opacity=".95"/>
+    <circle r="166" fill="none" stroke="${color}" stroke-width="10" opacity=".25" filter="url(#hsdg)"/>
+    ${ticks}
+    <path d="${arcD(124, A0, A0 + SW)}" stroke="#ffffff16" stroke-width="18" fill="none" stroke-linecap="round"/>
+    <path class="glow" d="" stroke="${color}" stroke-width="22" fill="none" stroke-linecap="round" opacity=".55" filter="url(#hsdg)"/>
+    <path class="fill" d="" stroke="${color}" stroke-width="16" fill="none" stroke-linecap="round"/>
+    <g class="knob"><circle r="104" fill="#0b0420" transform="translate(0 7)"/><circle r="104" fill="url(#hsdk)" stroke="#140a2e" stroke-width="6"/>${grips}
+      <rect x="-9" y="-98" width="18" height="40" rx="9" fill="${color}" stroke="#140a2e" stroke-width="4"/><circle r="104" fill="none" stroke="#ffffff30" stroke-width="3" stroke-dasharray="120 600" transform="rotate(200)"/></g>
+    <circle r="62" fill="#0b0420" stroke="#ffffff22" stroke-width="3"/>
+    <text class="val" y="${d.unit ? 18 : 26}">0</text>${d.unit ? `<text class="unit" y="46">${esc(d.unit)}</text>` : ''}
+  </svg><div class="grab"></div></div>
+  <div class="hsd-ends"><span class="lo">${esc(d.lo)}</span><span class="hi">${esc(d.hi)}</span></div>`;
+  const root2 = box.querySelector('.hsd'), svgEl = root2.querySelector('svg'), val = root2.querySelector('.val');
+  val.style.transformBox = 'fill-box'; val.style.transformOrigin = 'center';
+  const draw = () => {
+    const a = angOf(idx);
+    root2.querySelector('.fill').setAttribute('d', arcD(124, A0, a));
+    root2.querySelector('.glow').setAttribute('d', arcD(124, A0, a));
+    root2.querySelector('.knob').setAttribute('transform', `rotate(${(a - 270).toFixed(1)})`);
+    val.textContent = String(d.min + idx * d.step);
+    root2.querySelectorAll('.tk').forEach((t) => { const i = +t.dataset.i; t.classList.toggle('on', i < idx); t.classList.toggle('cur', i === idx || (every > 1 && Math.abs(i - idx) < every && i <= idx && i + every > idx)); });
+  };
+  const tipXY = () => { const r = svgEl.getBoundingClientRect(), k = r.width / 344, [px, py] = P(angOf(idx), 124); return [r.left + r.width / 2 + px * k, r.top + r.height / 2 + py * k]; };
+  const changed = (prev) => {
+    draw();
+    const end = idx === 0 || idx === steps;
+    buzz(end ? 28 : 8); sound.play(end ? 'clunk' : 'notch', { n: Math.min(30, idx) });
+    val.animate([{ transform: 'scale(1.28)' }, { transform: 'scale(1)' }], { duration: 160, easing: 'cubic-bezier(.2,1.6,.4,1)' });
+    const [tx, ty] = tipXY(); fx.burst(tx, ty, { n: end ? 14 : 5, colors: [color, '#fff'], speed: end ? 420 : 260, size: 2.5, life: 0.3 });
+    if (end) shake(root2, 4, 160);
+    void prev; onChange?.(d.min + idx * d.step);
+  };
+  const angleAt = (e) => { const r = svgEl.getBoundingClientRect(); return [Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)) * 180 / Math.PI, Math.hypot(e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2)) / (r.width / 2)]; };
+  let last = null;
+  const grab = root2.querySelector('.grab');
+  grab.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); if (!on) return;
+    try { grab.setPointerCapture(e.pointerId); } catch {}
+    const [a, dist] = angleAt(e); last = a;
+    // a tap out on the ring jumps straight there
+    const rel = ((a - A0) % 360 + 360) % 360;
+    if (dist > 0.6 && rel <= SW) { const ni = Math.round((rel / SW) * steps); if (ni !== idx) { const p = idx; idx = ni; pos = ni; changed(p); } }
+  }, { passive: false });
+  grab.addEventListener('pointermove', (e) => {
+    if (last == null || !on) return;
+    const [a] = angleAt(e); let da = a - last; last = a;
+    if (da > 180) da -= 360; if (da < -180) da += 360;
+    pos = Math.max(0, Math.min(steps, pos + (da / SW) * steps * 1.1));
+    const ni = Math.round(pos); if (ni !== idx) { const p = idx; idx = ni; changed(p); }
+  });
+  const up = () => { last = null; pos = idx; };
+  grab.addEventListener('pointerup', up); grab.addEventListener('pointercancel', up);
+  draw();
+  return {
+    get value() { return d.min + idx * d.step; },
+    nudge(k) { if (!on) return; const ni = Math.max(0, Math.min(steps, idx + k)); if (ni === idx) { buzz(30); shake(root2, 5, 160); return; } const p = idx; idx = ni; pos = ni; changed(p); },
+    enable(v) { on = v; root2.classList.toggle('off', !v); },
+  };
+}
+// Dial + nudges + lock: the whole job for the seat (secret answer) and for every guesser.
+function hsDialPanel(el, g, { lockLabel, onLock, live = true }) {
+  const box = document.createElement('div'); el.appendChild(box);
+  let pend = null, tm = 0;
+  const dial = hsDial(box, g.dial, { value: g.mine, onChange: (v) => { pend = v; if (!tm) tm = setTimeout(() => { tm = 0; if (pend != null) input({ k: 'dial', v: pend }); }, 250); } });
+  const row = document.createElement('div'); row.className = 'hsd-row';
+  row.innerHTML = `<button class="hsd-nudge" data-k="-1" style="--dc:${meCol()}">−</button><button class="btn hsp-lock"><i>${PADLOCK('#140a2e')}</i><span>${lockLabel}</span></button><button class="hsd-nudge" data-k="1" style="--dc:${meCol()}">+</button>`;
+  el.appendChild(row);
+  row.querySelectorAll('.hsd-nudge').forEach((b) => { b.onclick = () => dial.nudge(+b.dataset.k); });
+  const lock = row.querySelector('.hsp-lock');
+  lock.onclick = () => {
+    if (lock.disabled) { buzz(20); return; }
+    lock.disabled = true; dial.enable(false);
+    input({ k: 'lock', v: dial.value });
+    sound.play('clunk'); buzz([30, 40, 120]); flash('#FFE600', 300);
+    const r = lock.getBoundingClientRect(); fx.burst(r.left + r.width / 2, r.top, { n: 30, colors: ['#FFE600', '#fff', meCol()], speed: 600 });
+    fx.pop('LOCKED!', fx.w / 2, r.top - 30, '#FFE600', 44, 0.9);
+    onLock?.(dial.value);
+  };
+  if (!live) { lock.disabled = true; }
+  return { dial, lock, setLive(v, label) { lock.disabled = !v; if (label) lock.querySelector('span').textContent = label; }, exit() { clearTimeout(tm); } };
+}
+function viewHsPick(s) {
+  const g = s.game, mine = g.role === 'seat';
+  let tm = 0;
+  return {
+    build(el) {
+      el.classList.add('center', 'hsp');
+      el.innerHTML = `<div class="hsp-head"><i>${HS_EYE}</i>TURN ${g.turn} OF ${g.turns}</div><div class="hsp-big">WHO’S GOING IN<br>THE HOT SEAT?</div><div class="hsp-seatart"><i class="lamp">${LAMP}</i>${chairBack('hsq')}${chairFront('hsq')}</div><div class="hsp-sub">Eyes on the TV…</div>`;
+      // hold the news until the TV's spotlight lands
+      tm = setTimeout(() => {
+        if (!el.isConnected) return;
+        if (mine) {
+          el.innerHTML = `<div class="hsp-head"><i>${HS_EYE}</i>TURN ${g.turn} OF ${g.turns}</div><div class="hsp-big" style="color:#FFE600">YOU’RE IN<br>THE HOT SEAT!</div>${hsSeatArt(s.me)}<div class="hsp-sub">Answer about yourself, in secret.<br>Be honest. They’ll know.</div>`;
+          flash('#FF5FA8', 600); shake(root, 12, 420); buzz([80, 40, 80, 40, 220]); sound.play('fanfare'); fx.confetti(110, ['#FF5FA8', '#FFE600', '#fff', meCol()]);
+        } else {
+          el.innerHTML = `<div class="hsp-head"><i>${HS_EYE}</i>TURN ${g.turn} OF ${g.turns}</div><div class="hsp-big">${esc(g.seat.name)}<br><span style="font-size:24px;color:#FFE600">TAKES THE SEAT</span></div>${hsSeatArt(g.seat)}<div class="hsp-sub">Get ready to grill them.</div>`;
+          sound.play('pop'); buzz(30);
+        }
+        el.firstElementChild?.nextElementSibling?.animate([{ transform: 'scale(2)', opacity: 0 }, { transform: 'scale(.95)', opacity: 1, offset: 0.7 }, { transform: 'none' }], { duration: 450, easing: 'cubic-bezier(.2,1.4,.4,1)' });
+      }, Math.max(0, Math.min(3200, g.ends - net.now() - 1400)));
+    },
+    exit() { clearTimeout(tm); },
+  };
+}
+function viewHsSecret(s) {
+  const g = s.game; let panel;
+  return {
+    build(el) {
+      el.classList.add('hsp');
+      el.innerHTML = `<div class="hsp-head"><i>${HS_EYE}</i>ONLY YOU CAN SEE THIS<span class="spacer"></span><span class="timer t"></span></div><div class="hsp-big" style="font-size:30px">SET YOUR SECRET ANSWER</div><div class="hsp-sub" style="font-size:15px">The question is on the TV. Be honest!</div>`;
+      panel = hsDialPanel(el, g, { lockLabel: 'LOCK IT' });
+      this.el = el;
+    },
+    update(s2) { setTimer(this.el?.querySelector('.timer'), left(s2.game?.ends)); },
+    exit() { panel?.exit(); },
+  };
+}
+function viewHsTalk(s) {
+  const g = s.game;
+  return {
+    build(el) {
+      el.classList.add('hsp');
+      el.innerHTML = `<div class="hsp-head"><i>${HS_EYE}</i>YOU’RE IN THE HOT SEAT<span class="spacer"></span><span class="timer t"></span></div><div class="hsp-big" style="font-size:28px">ANSWER BACK<br><span style="font-size:16px;color:#ffb3d6;font-family:Rubik;font-weight:800">Your only words. They pop on the TV.</span></div>
+        <div class="hsp-reacts">${HS_REACTS.map(([w, c], i) => `<button data-r="${i}" style="--c:${c}">${w}</button>`).join('')}</div>
+        <button class="hsp-peek"><span>HOLD TO PEEK</span><b>${g.mine ?? ''}</b></button><div class="hsp-sub st" style="font-size:15px"></div>`;
+      let at = 0;
+      el.querySelector('.hsp-reacts').onclick = (e) => {
+        const b = e.target.closest('button'); if (!b) return;
+        const now = Date.now(); if (now - at < 650) { buzz(15); return; } at = now;
+        input({ k: 'react', r: +b.dataset.r }); buzz([12, 20, 12]); sound.play('pop');
+        const r = b.getBoundingClientRect(); fx.pop(HS_REACTS[+b.dataset.r][0], r.left + r.width / 2, r.top + r.height / 2, '#fff', 26, 0.8);
+        fx.burst(r.left + r.width / 2, r.top + r.height / 2, { n: 16, colors: [HS_REACTS[+b.dataset.r][1], '#fff'], speed: 500 });
+        const all = el.querySelectorAll('.hsp-reacts button'); all.forEach((x) => x.classList.add('cool')); setTimeout(() => all.forEach((x) => x.classList.remove('cool')), 650);
+      };
+      const pk = el.querySelector('.hsp-peek');
+      const peek = (v) => (e) => { e.preventDefault(); pk.classList.toggle('on', v); if (v) buzz(10); };
+      pk.addEventListener('pointerdown', peek(true)); ['pointerup', 'pointerleave', 'pointercancel'].forEach((k) => pk.addEventListener(k, peek(false)));
+      if (g.sub === 'grill' && this.first !== false) { sound.play('go'); buzz([60, 30, 60]); }
+      this.el = el; this.update(s);
+    },
+    update(s2) {
+      const g2 = s2.game; if (!g2 || !this.el) return;
+      setTimer(this.el.querySelector('.timer'), left(g2.ends));
+      const t = g2.sub === 'grill' ? 'They’re grilling you. Keep your poker face!' : `They’re locking in their guesses · ${g2.lockedN}/${g2.of}`;
+      const st = this.el.querySelector('.st'); if (st.textContent !== t) st.textContent = t;
+      if (g2.auto && !this.autoSaid) { this.autoSaid = true; fx.pop('THE DIAL PICKED FOR YOU!', fx.w / 2, fx.h * 0.3, '#FFE600', 24, 1.6); }
+    },
+  };
+}
+function viewHsWait(s) {
+  const g = s.game;
+  return {
+    build(el) {
+      el.classList.add('center', 'hsp');
+      el.innerHTML = `<div class="hsp-head"><i>${HS_EYE}</i>TURN ${g.turn} OF ${g.turns}</div>${hsSeatArt(g.seat)}<div class="hsp-big" style="font-size:30px">${esc(g.seat.name)} IS ANSWERING<br>IN SECRET</div><div class="hsp-sub">Read the question on the TV.<br>What would they really say?</div><div class="hbox" style="width:100%"></div>`;
+      hsHeckles(el.querySelector('.hbox'));
+    },
+  };
+}
+function viewHsDial(s) {
+  const g = s.game; let panel;
+  return {
+    build(el) {
+      el.classList.add('hsp');
+      el.innerHTML = `<div class="hsp-head"><i>${HS_EYE}</i><span class="hd"></span><span class="spacer"></span><span class="timer t"></span></div><div class="hsp-big tt" style="font-size:28px"></div>`;
+      panel = hsDialPanel(el, g, { lockLabel: 'LOCK IT', live: g.sub === 'guess' });
+      const hb = document.createElement('div'); hb.className = 'hbox'; el.appendChild(hb); hsHeckles(hb);
+      this.el = el; this.sub = ''; this.update(s);
+    },
+    update(s2) {
+      const g2 = s2.game; if (!g2 || !this.el) return;
+      setTimer(this.el.querySelector('.timer'), left(g2.ends));
+      if (g2.sub !== this.sub) {
+        const was = this.sub; this.sub = g2.sub;
+        const grill = g2.sub === 'grill';
+        this.el.querySelector('.hd').textContent = grill ? `GRILL ${g2.seat.name} OUT LOUD` : `${g2.lockedN}/${g2.of} LOCKED IN`;
+        this.el.querySelector('.tt').innerHTML = grill ? `WHAT DID<br>${esc(g2.seat.name)} SAY?` : 'LOCK YOUR GUESS!';
+        this.el.querySelector('.hbox').style.display = grill ? '' : 'none';
+        panel.setLive(!grill, grill ? 'TALK FIRST' : 'LOCK IT');
+        if (!grill && was === 'grill') { buzz([140]); sound.play('beep'); fx.pop('LOCK IT IN!', fx.w / 2, fx.h * 0.25, '#FFE600', 44, 1); panel.lock.animate([{ transform: 'scale(1.15)' }, { transform: 'none' }], { duration: 300, easing: 'cubic-bezier(.2,1.6,.4,1)' }); }
+      }
+      if (g2.sub === 'guess') { const t = `${g2.lockedN}/${g2.of} LOCKED IN`; const hd = this.el.querySelector('.hd'); if (hd.textContent !== t) hd.textContent = t; }
+    },
+    exit() { panel?.exit(); },
+  };
+}
+function viewHsLocked(s) {
+  return {
+    build(el) {
+      el.classList.add('center', 'hsp');
+      el.innerHTML = `<div class="hsp-locked"><i class="pl">${PADLOCK('#FFE600')}</i><div class="hsp-head">YOUR GUESS</div><div class="num">${s.game.mine ?? '?'}</div><div class="hsp-big" style="font-size:28px">LOCKED IN</div><div class="hsp-sub st"></div></div>`;
+      el.querySelector('.num').animate([{ transform: 'scale(2.2)', opacity: 0 }, { transform: 'scale(.92)', opacity: 1, offset: 0.7 }, { transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.2,1.4,.4,1)' });
+      this.el = el; this.update(s);
+    },
+    update(s2) { const g2 = s2.game; if (!g2 || !this.el) return; const t = `${g2.lockedN}/${g2.of} locked · eyes on the TV for the reveal`; const st = this.el.querySelector('.st'); if (st.textContent !== t) st.textContent = t; },
+  };
+}
+function viewHsReveal(s) {
+  const g = s.game, seat = g.role === 'seat';
+  return {
+    build(el) {
+      el.classList.add('center', 'hsp');
+      el.innerHTML = `<div class="hsp-head"><i>${HS_EYE}</i>THE TRUTH IS COMING</div><div class="hsp-drum">DRUMROLL…</div><div class="hsp-sub">${seat ? 'Let’s see how well they know you.' : g.mine != null ? `You said <b style="color:#fff;font-family:Bungee">${g.mine}</b>. Watch the needle!` : 'You didn’t guess this one. Watch the needle!'}</div>`;
+      this.el = el;
+      if (g.result) this.land(g.result, true);
+    },
+    update(s2) { const r = s2.game?.result; if (r && !this.done) this.land(r); },
+    event(m) { if (m.k === 'hsSlam' && !this.done) { const r = S?.game?.result; if (r) this.land(r); else this.pending = m; } },
+    land(r, quiet = false) {
+      if (!this.el || this.done) return; this.done = true;
+      const el = this.el;
+      if (seat) {
+        const vt = { bullseye: 'SOMEONE NAILED IT!', known: 'THE ROOM KNOWS YOU', mystery: 'TOTAL MYSTERY', mixed: 'SO CLOSE', nobody: 'NOBODY GUESSED' }[r.verdict] || '';
+        el.innerHTML = `<div class="hsp-res"><div class="hsp-head">THE TRUTH WAS</div><div class="cmp"><div class="truth"><small>YOUR ANSWER</small><b>${r.answer}</b></div></div><div class="hx" style="color:#FF5FA8;text-shadow:0 0 20px #FF5FA8">${vt}</div><div class="pts${r.pts ? '' : ' zero'}">+<span class="cu">0</span></div><div class="hsp-sub">${r.exact ? `${r.exact} bullseye${r.exact > 1 ? 's' : ''}! You’re an open book.` : 'You score when the room reads you well.'}</div></div>`;
+      } else {
+        const label = r.guess == null ? 'NO GUESS' : r.exact ? 'BULLSEYE!' : r.closest ? 'CLOSEST!' : r.pts ? `OFF BY ${r.off}` : `OFF BY ${r.off}`;
+        const col = r.exact ? '#FFE600' : r.pts ? '#B6FF00' : '#ff8080';
+        el.innerHTML = `<div class="hsp-res"><div class="hx" style="color:${col};text-shadow:0 0 20px ${col}">${label}</div><div class="cmp"><div><small>YOU SAID</small><b>${r.guess ?? '–'}</b></div><div class="truth"><small>THE TRUTH</small><b>${r.answer}</b></div></div><div class="pts${r.pts ? '' : ' zero'}">${r.pts ? '+<span class="cu">0</span>' : 'NO POINTS'}</div><div class="hsp-sub">${r.exact ? 'Dead on. Mind reader!' : r.pts ? 'Close enough to count.' : r.guess == null ? 'Turn the dial next time!' : 'They fooled you this time.'}</div></div>`;
+      }
+      const cu = el.querySelector('.cu'); if (cu) countUp(cu, r.pts, 900);
+      el.firstElementChild.firstElementChild.animate([{ transform: 'scale(2.4)', opacity: 0 }, { transform: 'scale(.92)', opacity: 1, offset: 0.7 }, { transform: 'none' }], { duration: 500, easing: 'cubic-bezier(.2,1.4,.4,1)' });
+      if (quiet) return;
+      const good = seat ? r.pts > 0 : r.pts > 0;
+      if ((!seat && r.exact) || (seat && r.exact)) { flash('#FFE600', 600); fx.confetti(140, ['#FFE600', '#FF5FA8', '#fff', meCol()]); sound.play('fanfare'); buzz([80, 40, 80, 40, 240]); shake(root, 12, 400); }
+      else if (good) { flash('#B6FF00', 350); sound.play('ding'); buzz([40, 30, 80]); fx.fountain(fx.w / 2, fx.h * 0.8, 40); }
+      else { sound.play('nope'); buzz(180); shake(root, 8, 300); }
+    },
+  };
+}
+// Joined mid-game: you can't guess this one, but you can heckle the hot seat from the couch.
+function viewHsFan(s) {
+  const gl = s.gallery;
+  return {
+    build(el) {
+      el.classList.add('center', 'hsp');
+      el.innerHTML = `<div class="hsp-head"><i>${HS_EYE}</i>HOT SEAT · TURN ${gl.turn} OF ${gl.turns}</div>${hsSeatArt(gl.seat)}<div class="hsp-big" style="font-size:28px">${esc(gl.seat.name)} IS IN<br>THE HOT SEAT</div><div class="hsp-sub">You joined mid-game, so you’re in the gallery. Heckle away. It pops on the TV.</div><div class="hbox" style="width:100%"></div>`;
+      hsHeckles(el.querySelector('.hbox'));
     },
   };
 }

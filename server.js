@@ -17,9 +17,10 @@ const GAMES = {
   boom: require('./lib/games/boom'),
   quickdraw: require('./lib/games/quickdraw'),
   freeze: require('./lib/games/freeze'),
+  hotseat: require('./lib/games/hotseat'),
 };
-const MIN_PLAYERS = { scribble: 2, tug: 2, zoomies: 1, boom: 2, quickdraw: 2, freeze: 3 };
-const GAME_ORDER = ['scribble', 'tug', 'zoomies', 'boom', 'quickdraw', 'freeze'];
+const MIN_PLAYERS = { scribble: 2, tug: 2, zoomies: 1, boom: 2, quickdraw: 2, freeze: 3, hotseat: 3 };
+const GAME_ORDER = ['scribble', 'tug', 'zoomies', 'boom', 'quickdraw', 'freeze', 'hotseat'];
 
 const args = process.argv.slice(2);
 const argVal = (name, def) => { const i = args.indexOf(name); return i >= 0 && args[i + 1] ? args[i + 1] : def; };
@@ -44,6 +45,7 @@ const COURT_QS = {
   boom: [{ q: 'WHO\'S A MENACE?', title: 'CERTIFIED MENACE' }, { q: 'WHO CHOKED HARDEST?', title: 'CHOKED IT' }, { q: 'COOLEST UNDER PRESSURE?', title: 'ICE IN THE VEINS' }, { q: 'WHO SHOULD NEVER HOLD A REAL BOMB?', title: 'BUTTERFINGERS' }],
   quickdraw: [{ q: 'FASTEST HANDS IN THE WEST?', title: 'FASTEST HANDS' }, { q: 'WHO FLINCHED AT EVERYTHING?', title: 'TWITCHY' }, { q: 'BEST POKER FACE?', title: 'STONE COLD' }],
   freeze: [{ q: 'BEST DANCE MOVES?', title: 'DANCE MACHINE' }, { q: 'WHO WOULD MAKE THE BEST STATUE?', title: 'HUMAN STATUE' }, { q: 'SNEAKIEST TEMPTER?', title: 'AGENT OF CHAOS' }],
+  hotseat: [{ q: 'BEST POKER FACE?', title: 'POKER FACE' }, { q: 'WHO KNOWS THIS ROOM BEST?', title: 'MIND READER' }, { q: 'WHO GAVE THE WILDEST ANSWER?', title: 'FULL OF SURPRISES' }],
   zoomies: [{ q: 'GOODEST DOG?', title: 'GOODEST DOG' }, { q: 'WHO CHOKED HARDEST?', title: 'CHOKED IT' }, { q: 'WHO CHASED THE SQUIRREL?', title: 'SQUIRREL BRAIN' }, { q: 'ZOOMIEST ZOOMER?', title: 'MAXIMUM ZOOMIES' }],
 };
 // House words: the room's own secret words (Scribble) and bomb categories (Tick Tick Boom), added in the lobby.

@@ -11,6 +11,7 @@ import tug from './tug.js';
 import zoomies from './zoomies.js';
 import boom from './boom.js';
 import * as hype from './hype.js';
+import * as arc from './arc.js';
 
 const $ = (s) => document.querySelector(s);
 const app = $('#app'), sceneEl = $('#scene');
@@ -60,11 +61,12 @@ const ctx = {
 };
 window.__cc = ctx;
 
-const SCENES = { lobby: shell.lobby, select: shell.select, intro: shell.intro, results: shell.results, court: shell.court, scoreboard: shell.scoreboard, final: shell.final, 'play:scribble': scribble, 'play:tug': tug, 'play:zoomies': zoomies, 'play:boom': boom };
+const SCENES = { lobby: shell.lobby, select: arc.select, intro: shell.intro, results: shell.results, court: shell.court, scoreboard: shell.scoreboard, final: shell.final, 'play:scribble': scribble, 'play:tug': tug, 'play:zoomies': zoomies, 'play:boom': boom };
 const MUSIC = { lobby: 'lobby', select: 'select', intro: null, results: 'score', court: 'select', scoreboard: 'score', final: 'score' };
 let scene = null, sceneKey = null, booted = false, switching = false, pending = false;
 const keyOf = (s) => (s.phase === 'play' ? 'play:' + s.gameId : s.phase);
 
+const arcHud = arc.overlay(ctx); // act / remix chips, the standings strip and Tug's power surges, over every scene
 const net = connect(onMsg, (st) => $('#conn').classList.toggle('on', st !== 'open'));
 net.hello = () => ({ t: 'hello', role: 'tv' });
 
@@ -78,10 +80,12 @@ function onMsg(m) {
     }
     hud();
     route();
+    if (booted) arcHud.update(m.s);
   } else if (m.t === 'ev') {
     if (m.k === 'toast') ctx.toast(m.text);
     if (m.k !== 'emote') scene?.event?.(m);
     try { hype.onEv(ctx, m); } catch (e) { console.warn(e); }
+    try { arcHud.onEv(m); } catch (e) { console.warn(e); }
   } else if (m.t === 'g') { scene?.frame?.(m); hype.onFrame(ctx, m); }
 }
 
@@ -160,4 +164,4 @@ addEventListener('keydown', (e) => {
   else if (k === 'l') ctx.host('lobby');
 });
 
-runBoot($('#boot'), sound, () => { booted = true; route(); });
+runBoot($('#boot'), sound, () => { booted = true; route(); if (ctx.S) arcHud.update(ctx.S); });

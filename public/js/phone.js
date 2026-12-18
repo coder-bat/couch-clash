@@ -8,6 +8,7 @@ import { CROWN_SVG, CREST } from './common/crown.js';
 import { eyesUpPad, cue } from './eyesup.js';
 import { GAVEL_SVG, jarSVG, SLIP_SVG } from './common/court.js';
 import { MOLE_SVG, SHADES_SVG } from './common/mole.js';
+import { ACT as ARC_ACT, POWER as ARC_POWER, BURST_SVG, REMIX_SVG, ROCKET_SVG, PICKPOCKET_SVG, gameIcon } from './common/arc.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const root = $('#root');
@@ -157,7 +158,7 @@ function render() {
     const v = pickView(S);
     cur = v;
     const el = document.createElement('div'); el.className = 'scr' + (v.cls ? ' ' + v.cls : '');
-    root.appendChild(el); v.build(el, S);
+    root.appendChild(el); v.build(el, S); arcDecor(el, S);
     const hm = !!(S && S.isHost && S.phase !== 'lobby');
     root.classList.toggle('hostm', hm);
     if (hm) addMenu();
@@ -182,7 +183,7 @@ function pickView(s) {
   if (k === 'spectate') return viewSpectate();
   if (k.startsWith('tugfan:')) return viewTugFan(s);
   if (s.phase === 'lobby') return viewLobby();
-  if (s.phase === 'select') return viewSelect();
+  if (s.phase === 'select') return s.data && s.data.vote ? viewVote() : viewSelect();
   if (s.phase === 'intro') return viewIntro();
   if (s.phase === 'results') return viewResults();
   if (s.phase === 'court') return viewCourt(s);
@@ -284,6 +285,125 @@ function viewSelect() {
   };
 }
 
+// ------------------------------------------------------------ THE NIGHT'S ARC (drop 3)
+// The room votes the next game: two huge buttons, the act marker, the finale power card and the host's
+// override tools. arcDecor() adds the act pill / remix card / power card to intros, results and standings.
+const arcPill = (a) => { if (!a) return ''; const A = ARC_ACT[a.act]; return `<div class="arcpill" style="--a1:${A.c1};--a2:${A.c2}"><i>${A.icon(A.c1)}</i><span><b>${A.name}</b><small>GAME ${a.slot + 1} OF ${a.len}</small></span>${a.mult > 1 ? `<em>${BURST_SVG('x' + a.mult)}</em>` : ''}</div>`; };
+function powerCard(a) {
+  const P = a && a.power ? ARC_POWER[a.power] : null; if (!P) return '';
+  return `<div class="arcpow" style="--pc:${P.c}"><i>${P.icon(P.c)}</i><div><small>YOUR FINALE POWER</small><b>${P.name}</b><span>${esc(P.line(a.rules || {}, a.leader))}</span></div></div>`;
+}
+function remixCard(rx, c = '#FF2E88') {
+  if (!rx) return '';
+  return `<div class="arcrx"><i>${REMIX_SVG(c)}</i><div><small>REMIX</small><b>${esc(rx.name)}</b><span>${esc(rx.line)}</span></div></div>`;
+}
+function arcDecor(el, s) {
+  const a = s && s.arc; if (!a || !el) return;
+  if (!['intro', 'results', 'scoreboard'].includes(s.phase)) return;
+  const box = document.createElement('div'); box.className = 'arcdeco';
+  const rx = s.phase === 'intro' ? s.data.remix : s.phase === 'results' && s.data.arc ? s.data.arc.remix : null;
+  let html = arcPill(a);
+  if (s.phase === 'intro' && rx) html += remixCard(rx, (GAMES[s.data.game] || {}).c1);
+  if (a.act === 'finale' && s.phase !== 'results') html += powerCard(a);
+  if (s.phase === 'results' && s.data.arc && s.data.mine) {
+    const d = s.data.arc, me = s.me.id;
+    if ((d.rockets || []).includes(me)) html += `<div class="arcnote" style="--pc:#FF8A00"><i>${ROCKET_SVG()}</i>ROCKET! x${a.rules?.rocket || 3} points</div>`;
+    for (const t of d.steals || []) { if (t.to === me) html += `<div class="arcnote" style="--pc:#B6FF00"><i>${PICKPOCKET_SVG()}</i>PICKPOCKET! +${t.pts}</div>`; if (t.from === me) html += `<div class="arcnote bad" style="--pc:#FF4D4D"><i>${PICKPOCKET_SVG('#FF4D4D')}</i>PICKPOCKETED! −${t.pts}</div>`; }
+  }
+  box.innerHTML = html; el.prepend(box);
+}
+// Scribble's ONE CRAYON remix: the artist gets black only (the server forces it too).
+function remixDrawPad(el, g) {
+  if (g.remix !== 'crayon') return;
+  const b = el.querySelector('.pal button[data-c="0"]'); if (b) b.click();
+  const pal = el.querySelector('.pal'); if (pal) pal.outerHTML = `<div class="crayon"><i></i>ONE CRAYON REMIX: BLACK ONLY</div>`;
+}
+function viewVote() {
+  let el, built = '', lastStep = '', mine = null, sentAt = 0, revT = 0, pickOpen = false;
+  const v = () => S.data.vote;
+  function optBtn(o, i) {
+    const g = GAMES[o.game] || { name: o.game, c1: '#fff', c2: '#aaa', tag: '' };
+    return `<button class="vbtn" data-i="${i}" style="--c1:${g.c1};--c2:${g.c2}">
+      <span class="vic">${gameIcon(o.game, g.c1)}</span>
+      <span class="vtx"><b>${esc(g.name)}</b>${o.remix ? `<em><i>${REMIX_SVG(g.c1)}</i>REMIX · ${esc(o.remix.name)}</em>` : `<span>${esc(g.tag)}</span>`}</span>
+      <span class="vcnt">0</span><span class="vmine">MY VOTE</span><span class="vwin">PICKED!</span></button>`;
+  }
+  function hostTools(s) {
+    if (!s.isHost) return '';
+    return `<div class="vhost"><div class="row"><button class="btn sm vgo" style="--bc:#B6FF00">GO NOW</button><button class="btn sm ghost vpick">PICK MYSELF</button></div>
+      <div class="games vlist" style="display:none">${ORDER.map((id) => { const g = GAMES[id]; return `<button class="gcard ${s.played.includes(id) ? 'done' : ''}" data-g="${id}" style="--c1:${g.c1}"><b>${g.name}</b><span>${esc(g.tag)}</span></button>`; }).join('')}</div>
+      ${s.played.length ? '<button class="btn ghost sm vfin">CROWN THE CHAMPION NOW</button>' : ''}</div>`;
+  }
+  function build(s) {
+    const vo = v(), a = s.arc, A = ARC_ACT[a.act], k = `${vo.opts.map((o) => o.game + (o.remix ? o.remix.id : '')).join('|')}:${s.isHost}`;
+    built = k; lastStep = '';
+    el.innerHTML = `${arcPill(a)}
+      <div class="vsplash" style="--a1:${A.c1};--a2:${A.c2}"><i>${A.icon(A.c1)}</i><small>${A.n}</small><b>${A.name}</b><span>${esc(A.line)}</span></div>
+      ${a.act === 'finale' ? powerCard(a) : ''}
+      <div class="vhead"><span class="vq">${vo.opts.length > 1 ? 'VOTE THE NEXT GAME' : 'UP NEXT'}</span><span class="timer t"></span></div>
+      <div class="vbtns${vo.opts.length < 2 ? ' one' : ''}">${vo.opts.map(optBtn).join('')}</div>
+      <div class="vdrum"><i></i><b>DRUMROLL…</b><span>Eyes on the TV</span></div>
+      ${hostTools(s)}`;
+    el.querySelector('.vbtns').onclick = (e) => {
+      const b = e.target.closest('.vbtn'); if (!b || v().step !== 'vote') return;
+      const i = +b.dataset.i, now = Date.now(); if (i === mine || now - sentAt < 320) return;
+      sentAt = now; mine = i; send({ t: 'vote', i }); paint(S);
+      const r = b.getBoundingClientRect(); fx.burst(r.left + r.width / 2, r.top + r.height / 2, { n: 30, colors: [getComputedStyle(b).getPropertyValue('--c1').trim(), '#fff'], speed: 600 });
+      sound.play('coin'); buzz(30); b.animate([{ transform: 'scale(.92)' }, { transform: 'scale(1.04)' }, { transform: 'none' }], { duration: 300, easing: 'ease-out' });
+    };
+    const q = (c) => el.querySelector(c);
+    if (q('.vgo')) q('.vgo').onclick = () => host('next');
+    if (q('.vpick')) q('.vpick').onclick = () => { pickOpen = !pickOpen; q('.vlist').style.display = pickOpen ? 'grid' : 'none'; q('.vpick').textContent = pickOpen ? 'CLOSE' : 'PICK MYSELF'; };
+    if (q('.vlist')) q('.vlist').onclick = (e) => { const b = e.target.closest('.gcard'); if (b) host('pick', { game: b.dataset.g }); };
+    if (q('.vfin')) q('.vfin').onclick = () => { if (confirm('End the night now and crown the champion?')) host('final'); };
+  }
+  function paint(s) {
+    const vo = v(); if (!vo) return;
+    if (vo.mine != null && Date.now() - sentAt > 1500) mine = vo.mine;
+    el.dataset.step = vo.step;
+    el.classList.toggle('actcard', vo.step === 'wait' && !!vo.actCard);
+    const btns = el.querySelectorAll('.vbtn');
+    btns.forEach((b, i) => {
+      b.classList.toggle('mine', mine === i);
+      b.classList.toggle('win', vo.step === 'reveal' && vo.winner === i && el.classList.contains('shown'));
+      b.classList.toggle('lose', vo.step === 'reveal' && vo.winner !== i && el.classList.contains('shown'));
+      const c = b.querySelector('.vcnt'), n = String(vo.counts[i] || 0); if (c.textContent !== n) { c.textContent = n; c.animate([{ transform: 'scale(1.6)' }, { transform: 'none' }], { duration: 300 }); }
+    });
+    const t = el.querySelector('.t');
+    if (vo.step === 'wait') t.textContent = `OPENS IN ${left(vo.opens)}`;
+    else if (vo.step === 'vote') setTimer(t, left(vo.ends));
+    else t.textContent = '';
+    el.querySelector('.vq').textContent = vo.step === 'wait' ? 'GET READY TO VOTE' : vo.step === 'reveal' ? (el.classList.contains('shown') ? 'THE ROOM PICKED' : 'AND THE ROOM PICKED…') : vo.opts.length > 1 ? (mine == null ? 'TAP ONE!' : 'CHANGE IT ANY TIME') : 'UP NEXT';
+  }
+  function step(s) {
+    const vo = v(); if (!vo || vo.step === lastStep) return; const prev = lastStep; lastStep = vo.step;
+    if (vo.step === 'wait' && vo.actCard) { sound.play('drumroll'); buzz([30, 60, 30]); }
+    if (vo.step === 'vote' && prev) { sound.play('go'); buzz(60); el.querySelectorAll('.vbtn').forEach((b, i) => b.animate([{ transform: `translateX(${i ? 40 : -40}px) scale(.8)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 420, delay: i * 90, easing: 'cubic-bezier(.2,1.5,.4,1)', fill: 'backwards' })); }
+    if (vo.step === 'reveal') {
+      el.classList.remove('shown'); clearTimeout(revT);
+      const hold = vo.opts.length > 1 ? 2300 : 300;
+      revT = setTimeout(() => {
+        el.classList.add('shown'); paint(S);
+        const won = mine === vo.winner, w = el.querySelectorAll('.vbtn')[vo.winner];
+        if (w) { const r = w.getBoundingClientRect(); fx.burst(r.left + r.width / 2, r.top + r.height / 2, { n: 50, colors: [getComputedStyle(w).getPropertyValue('--c1').trim(), '#fff', '#FFE600'], speed: 800 }); }
+        if (vo.opts.length > 1 && mine != null) { fx.pop(won ? 'YOUR PICK!' : 'OUTVOTED!', fx.w / 2, fx.h * 0.22, won ? '#B6FF00' : '#FF6B6B', 40, 1.2); sound.play(won ? 'cheer' : 'nope'); buzz(won ? [40, 30, 90] : 120); } else sound.play('ding');
+      }, hold);
+    }
+  }
+  return {
+    cls: 'votev',
+    build(e, s) { el = e; mine = null; build(s); step(s); paint(s); },
+    update(s) {
+      const vo = v(); if (!vo) return;
+      const k = `${vo.opts.map((o) => o.game + (o.remix ? o.remix.id : '')).join('|')}:${s.isHost}`;
+      if (k !== built) { build(s); if (pickOpen) { el.querySelector('.vpick')?.click(); pickOpen = true; } }
+      step(s); paint(s);
+    },
+    event(m) { if (m.k === 'avoteOpen') { mine = null; } },
+    exit() { clearTimeout(revT); },
+  };
+}
+
 // ---- intro
 function viewIntro() {
   return {
@@ -334,7 +454,7 @@ function viewBoard() {
       el.classList.add('center'); const d = s.data;
       el.innerHTML = `<div class="sub" style="font-family:Bungee;letter-spacing:.15em">OVERALL</div><div class="bigrank">${ord(d.rank)}</div><div class="hx"><span class="cu">0</span> PTS</div>
         <div class="sub">${d.rank === 1 ? 'You’re leading. Don’t blow it.' : `${esc(d.leader)} is in front.`}</div>${d.courtWin ? `<div class="pill cwin"><i>${GAVEL_SVG}</i>+${d.courtWin} FROM THE ROOM COURT</div>` : ''}${crownCard(s)}
-        ${s.isHost ? `<button class="btn next">${s.played.length >= ORDER.length ? 'CROWN THE CHAMPION' : 'NEXT GAME'}</button>` : ''}${emoteBar()}`;
+        ${s.isHost ? `<button class="btn next">${s.arc && s.arc.len ? (s.arc.slot + 1 >= s.arc.len ? 'CROWN THE CHAMPION' : 'NEXT GAME') : s.played.length >= ORDER.length ? 'CROWN THE CHAMPION' : 'NEXT GAME'}</button>` : ''}${emoteBar()}`;
       const n = el.querySelector('.next'); if (n) n.onclick = () => host('next');
       rankIn(el.querySelector('.bigrank')); countUp(el.querySelector('.cu'), s.me.score, 1300);
       if (d.rank === 1) { fx.confetti(60); buzz([40, 30, 40]); }
@@ -457,6 +577,7 @@ function drawPad(g) {
       });
       const up = () => { if (!stroke) return; flush(); clearInterval(timer); stroke = null; };
       cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up); cv.addEventListener('lostpointercapture', up);
+      remixDrawPad(el, g);
       this.el = el;
     },
     update(s) {

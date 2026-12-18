@@ -96,7 +96,7 @@ export function lobby(ctx) {
 }
 
 // ---------------------------------------------------------------- SELECT (attract-mode cabinets)
-function attract(id, x, t, W, H) {
+export function attract(id, x, t, W, H) {
   x.fillStyle = '#05010f'; x.fillRect(0, 0, W, H);
   const g = GAMES[id];
   if (id === 'scribble') {
@@ -275,7 +275,7 @@ export function scoreboard(ctx) {
       }
       const s = ctx.S; if (s && s.phase === 'scoreboard') {
         const sec = secsLeft(ctx, s);
-        if (sec !== last) { last = sec; const host = s.players.find((p) => p.host && p.on); const more = (s.played || []).length < ORDER.length; el.querySelector('.foot-hint').textContent = sec ? `${more ? 'Next pick' : 'The final'} in ${sec}` : `Waiting for ${host ? host.name : 'the host'} to tap NEXT`; }
+        if (sec !== last) { last = sec; const host = s.players.find((p) => p.host && p.on); const more = s.arc && s.arc.len ? s.arc.log.length < s.arc.len : (s.played || []).length < ORDER.length; el.querySelector('.foot-hint').textContent = sec ? `${more ? 'Next pick' : 'The final'} in ${sec}` : `Waiting for ${host ? host.name : 'the host'} to tap NEXT`; }
       }
     },
   };

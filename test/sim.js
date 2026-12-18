@@ -15,7 +15,7 @@ srv.stderr.on('data', (d) => { srvErr += d; process.stderr.write('[server] ' + d
 const T0 = Date.now();
 const log = (...a) => console.log(`[${((Date.now() - T0) / 1000).toFixed(1).padStart(6)}s]`, ...a);
 const shared = { houseWords: true }; // bots drop a few harmless house words in the lobby, to exercise that path
-const stats = { tvMsgs: 0, tvBytes: 0, phoneMsgs: 0, ev: {}, phases: [], errors: [], maxTvGap: 0, results: {} };
+const stats = { tvMsgs: 0, tvBytes: 0, phoneMsgs: 0, ev: {}, phases: [], errors: [], maxTvGap: 0, results: {}, nResults: 0, arc: null, remixes: [] };
 
 function sock(onMsg, onOpen) {
   const ws = new WebSocket(`ws://127.0.0.1:${PORT}/ws`);
@@ -33,9 +33,19 @@ setTimeout(async () => {
     if (m.t === 'state') {
       code = m.s.code;
       const key = m.s.phase + (m.s.phase === 'play' ? ':' + m.s.gameId : '');
-      if (key !== lastPhase) { lastPhase = key; stats.phases.push(key); log('PHASE', key, 'players', m.s.players.filter((p) => p.on).length); }
-      if (m.s.phase === 'results' && m.s.data.game !== lastGame) {
-        lastGame = m.s.data.game;
+      if (m.s.arc) stats.arc = m.s.arc;
+      if (key !== lastPhase) {
+        const was = lastPhase; lastPhase = key; stats.phases.push(key);
+        const a = m.s.arc || {}, cur = a.cur || {};
+        log('PHASE', key, 'players', m.s.players.filter((p) => p.on).length, a.len ? `| game ${a.slot + 1}/${a.len} ${a.act} x${a.mult}${cur.remix && key.startsWith('play') ? ' REMIX ' + cur.remix.name : ''}` : '');
+        if (key === 'select' && m.s.data.vote) log('VOTE', m.s.data.vote.opts.map((o) => o.game + (o.remix ? '(' + o.remix.id + ')' : '')).join(' vs '), m.s.data.actCard ? 'ACT ' + m.s.data.actCard : '');
+        if (key.startsWith('play') && cur.remix) stats.remixes.push(cur.game + ':' + cur.remix.id);
+        if (key === 'results' && was !== 'results') lastGame = null;
+      }
+      if (m.s.phase === 'select' && m.s.data.vote && m.s.data.vote.step === 'reveal' && !stats['rev' + m.s.arc.slot]) { stats['rev' + m.s.arc.slot] = 1; const v = m.s.data.vote; log('VOTE RESULT', v.opts[v.winner].game, 'counts', (v.counts || []).join(':'), v.tie ? 'TIE' : ''); }
+      if (m.s.phase === 'results' && lastGame === null) {
+        lastGame = m.s.data.game; stats.nResults++;
+        if (m.s.data.arc) log('ARC', JSON.stringify(m.s.data.arc));
         const rows = m.s.data.rows;
         stats.results[lastGame] = rows;
         log('RESULTS', lastGame, '|', m.s.data.headline, '|', rows.map((r) => r.pts).join(','));
@@ -65,7 +75,10 @@ function finish() {
   log('Done. TV msgs', stats.tvMsgs, 'TV MB', (stats.tvBytes / 1e6).toFixed(2), 'phone msgs', stats.phoneMsgs, 'max TV gap ms', stats.maxTvGap);
   log('Events', JSON.stringify(stats.ev));
   const games = Object.keys(stats.results);
-  let ok = games.length === 4;
+  const arc = stats.arc || { len: 4, order: games };
+  // A night is the arc: arc.len games, every game in GAME_ORDER played at least once (the rest are remixes).
+  let ok = stats.nResults === arc.len && arc.order.every((g) => games.includes(g));
+  log('Night:', stats.nResults, 'games of', arc.len, '| remixes:', stats.remixes.join(',') || 'none', '| powers:', JSON.stringify(arc.powers || []));
   for (const g of games) { const rows = stats.results[g]; if (rows.length !== N) { ok = false; log('!! wrong row count', g, rows.length); } }
   if (srvErr) ok = false;
   log(ok ? 'PASS' : 'FAIL', 'games:', games.join(','), 'errors:', stats.errors.length);

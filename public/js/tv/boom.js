@@ -11,7 +11,7 @@ const W = 1920, H = 1080, CX = 960, CY = 600, RX = 720, RY = 330;
 // with two bombs you can tell which judge belongs to which.
 const GAVEL_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect x="10" y="80" width="50" height="13" rx="6" fill="#A259FF" stroke="#140a2e" stroke-width="5"/><g transform="rotate(-38 50 46)"><rect x="45" y="44" width="11" height="48" rx="5" fill="#C8874A" stroke="#140a2e" stroke-width="5"/><rect x="20" y="20" width="60" height="28" rx="9" fill="#FFB000" stroke="#140a2e" stroke-width="5"/><rect x="13" y="15" width="13" height="38" rx="6" fill="#FFE08A" stroke="#140a2e" stroke-width="5"/><rect x="74" y="15" width="13" height="38" rx="6" fill="#FFE08A" stroke="#140a2e" stroke-width="5"/><path d="M32 27 L58 27" stroke="#ffffff66" stroke-width="5" stroke-linecap="round"/></g></svg>';
 const GAVEL = new Image(); GAVEL.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(GAVEL_SVG);
-const BCOL = ['#FFB000', '#00E5FF'];
+const BCOL = ['#FFB000', '#00E5FF', '#FF2E88']; // a third for the THREE BOMBS remix
 // Scissors drawn with canvas paths so the blades can actually open and close.
 function drawScissors(x, cx, cy, rot, open, sc) {
   x.save(); x.translate(cx, cy); x.rotate(rot); x.scale(sc, sc); x.lineCap = 'round';
@@ -48,7 +48,7 @@ export default function boom(ctx) {
       const jid = b.judge ? b.judge.id : null;
       if (jid !== o.judge) { o.judge = jid; o.jpop = 0; }
       o.jwait = !!(b.judge && (b.judge.shout || b.judge.text)); o.jtext = b.judge ? b.judge.text : null;
-      o.col = BCOL[(b.id % 10 + 1) % 2];
+      o.col = BCOL[(b.id % 10 + BCOL.length - 1) % BCOL.length];
     }
     for (const id of [...bombs.keys()]) if (!(g.bombs || []).some((b) => b.id === id)) bombs.delete(id);
     if (g.sub !== lastSub) {

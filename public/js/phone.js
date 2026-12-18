@@ -8,6 +8,9 @@ import { CROWN_SVG, CREST } from './common/crown.js';
 import { eyesUpPad, cue } from './eyesup.js';
 import { GAVEL_SVG, jarSVG, SLIP_SVG } from './common/court.js';
 import { MOLE_SVG, SHADES_SVG } from './common/mole.js';
+import { ACT as ARC_ACT, POWER as ARC_POWER, BURST_SVG, REMIX_SVG, ROCKET_SVG, PICKPOCKET_SVG, gameIcon } from './common/arc.js';
+import { trophySVG, AWARD_COL, REEL_SVG } from './common/awards.js';
+import { HS_REACTS, HS_HECKLES, chairBack, chairFront, PADLOCK, LAMP, hsStyles } from './common/hotseat.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const root = $('#root');
@@ -44,6 +47,7 @@ function onMsg(m) {
 const meCol = () => (S ? COLORS[S.me.color % 16] : COLORS[prof.avatar % 16]);
 // Events that should land no matter which screen is up (the screen may already have moved on).
 function globalEv(m) {
+  if (betEv(m)) return;
   if (m.k === 'cue') cue(m.c, flash);
   else if (m.k === 'passed') {
     flash('#b6ff00', 420); fx.pop((m.answer || 'NAILED IT').toUpperCase(), fx.w / 2, fx.h * 0.2, '#B6FF00', 40);
@@ -136,15 +140,22 @@ function keyOf(s) {
     if (!s.inGame || !s.game) {
       // Not in this game's roster: Tug Wars gives the gallery a side to cheer for.
       if (s.gameId === 'tug' && s.gallery) { const gl = s.gallery; return ['moleVote', 'moleReveal'].includes(gl.sub) ? 'tugfan:mole' : `tugfan:${gl.fan}`; }
+      if (s.gameId === 'quickdraw' && s.gallery) return qdKey(s.gallery);
+      if (s.gameId === 'freeze' && s.gallery) return 'freeze:crew';
+      if (s.gameId === 'hotseat' && s.gallery) return `hsfan:${s.gallery.turn}`;
       return 'spectate';
     }
     const g = s.game;
     if (s.gameId === 'scribble') return `scribble:${g.round}:${g.sub}:${g.role}:${g.got ? 1 : 0}${g.vk ? ':' + g.vk : ''}`;
     if (s.gameId === 'tug') return `tug:${g.round}:${g.sub}${g.draft ? `:${g.draft.role}:${g.draft.myTurn ? 1 : 0}:${g.team}` : ''}`;
     if (s.gameId === 'zoomies') return `zoomies:${g.race}:${g.sub}`;
+    if (s.gameId === 'quickdraw') return qdKey(g);
+    if (s.gameId === 'freeze') return g.alive ? (g.sub === 'done' ? 'freeze:win' : 'freeze:pad') : 'freeze:crew';
+    if (s.gameId === 'hotseat') return hsKey(s);
     if (s.gameId === 'boom') return `boom:${g.round}:${g.sub}:${g.alive ? 1 : 0}:${g.holding ? 'h' + g.holding.label + g.holding.swapped + (g.holding.aim ? 'aim' : '') : ''}:${g.judge && !g.holding ? 'j' + g.judge.bomb + ':' + g.judge.win : ''}`;
   }
   if (s.phase === 'court') { const c = s.data.court || {}; return `court:${c.step}:${c.voted ? 1 : 0}:${s.isHost ? 'h' : ''}:${c.q}`; }
+  if (s.phase === 'reel') return `reel:${s.isHost ? 'h' : ''}`;
   return `${s.phase}:${s.isHost ? 'h' : ''}:${s.phase === 'intro' || s.phase === 'results' ? s.data.game : ''}`;
 }
 function render() {
@@ -157,12 +168,14 @@ function render() {
     const v = pickView(S);
     cur = v;
     const el = document.createElement('div'); el.className = 'scr' + (v.cls ? ' ' + v.cls : '');
-    root.appendChild(el); v.build(el, S);
+    root.appendChild(el); v.build(el, S); arcDecor(el, S);
     const hm = !!(S && S.isHost && S.phase !== 'lobby');
     root.classList.toggle('hostm', hm);
     if (hm) addMenu();
   }
   cur?.update?.(S);
+  arcLive(S);
+  betLayer(S);
 }
 function addMenu() {
   const m = document.createElement('div'); m.className = 'menu';
@@ -181,14 +194,18 @@ function pickView(s) {
   if (k === 'join') return viewJoin();
   if (k === 'spectate') return viewSpectate();
   if (k.startsWith('tugfan:')) return viewTugFan(s);
+  if (k.startsWith('quickdraw:')) return viewQuickdraw(s);
+  if (k.startsWith('freeze:')) return viewFreeze(s);
+  if (k.startsWith('hsfan:')) return viewHsFan(s);
   if (s.phase === 'lobby') return viewLobby();
-  if (s.phase === 'select') return viewSelect();
+  if (s.phase === 'select') return s.data && s.data.vote ? viewVote() : viewSelect();
   if (s.phase === 'intro') return viewIntro();
   if (s.phase === 'results') return viewResults();
   if (s.phase === 'court') return viewCourt(s);
   if (s.phase === 'scoreboard') return viewBoard();
+  if (s.phase === 'reel') return viewReel();
   if (s.phase === 'final') return viewFinal();
-  if (s.phase === 'play') return ({ scribble: viewScribble, tug: viewTug, zoomies: viewZoomies, boom: viewBoom })[s.gameId](s);
+  if (s.phase === 'play') return ({ scribble: viewScribble, tug: viewTug, zoomies: viewZoomies, boom: viewBoom, quickdraw: viewQuickdraw, freeze: viewFreeze, hotseat: viewHotSeat })[s.gameId](s);
   return viewInfo('…', '');
 }
 // Late joiners are not stuck staring at a wait screen: they cheer the TV like everyone else.
@@ -284,6 +301,132 @@ function viewSelect() {
   };
 }
 
+// ------------------------------------------------------------ THE NIGHT'S ARC (drop 3)
+// The room votes the next game: two huge buttons, the act marker, the finale power card and the host's
+// override tools. arcDecor() adds the act pill / remix card / power card to intros, results and standings.
+const arcPill = (a) => { if (!a) return ''; const A = ARC_ACT[a.act]; return `<div class="arcpill" style="--a1:${A.c1};--a2:${A.c2}"><i>${A.icon(A.c1)}</i><span><b>${A.name}</b><small>GAME ${a.slot + 1} OF ${a.len}</small></span>${a.mult > 1 ? `<em>${BURST_SVG('x' + a.mult)}</em>` : ''}</div>`; };
+function powerCard(a) {
+  const P = a && a.power ? ARC_POWER[a.power] : null; if (!P) return '';
+  return `<div class="arcpow" style="--pc:${P.c}"><i>${P.icon(P.c)}</i><div><small>YOUR FINALE POWER</small><b>${P.name}</b><span>${esc(P.line(a.rules || {}, a.leader))}</span></div></div>`;
+}
+function remixCard(rx, c = '#FF2E88') {
+  if (!rx) return '';
+  return `<div class="arcrx"><i>${REMIX_SVG(c)}</i><div><small>REMIX</small><b>${esc(rx.name)}</b><span>${esc(rx.line)}</span></div></div>`;
+}
+function arcDecor(el, s) {
+  const a = s && s.arc; if (!a || !el) return;
+  if (!['intro', 'results', 'scoreboard'].includes(s.phase)) return;
+  const box = document.createElement('div'); box.className = 'arcdeco';
+  const rx = s.phase === 'intro' ? s.data.remix : s.phase === 'results' && s.data.arc ? s.data.arc.remix : null;
+  let html = arcPill(a);
+  if (s.phase === 'intro' && rx) html += remixCard(rx, (GAMES[s.data.game] || {}).c1);
+  if (a.act === 'finale' && s.phase !== 'results') html += powerCard(a);
+  if (s.phase === 'results' && s.data.arc && s.data.mine) {
+    const d = s.data.arc, me = s.me.id;
+    if ((d.rockets || []).includes(me)) html += `<div class="arcnote" style="--pc:#FF8A00"><i>${ROCKET_SVG()}</i>ROCKET! x${a.rules?.rocket || 3} points</div>`;
+    for (const t of d.steals || []) { if (t.to === me) html += `<div class="arcnote" style="--pc:#B6FF00"><i>${PICKPOCKET_SVG()}</i>PICKPOCKET! +${t.pts}</div>`; if (t.from === me) html += `<div class="arcnote bad" style="--pc:#FF4D4D"><i>${PICKPOCKET_SVG('#FF4D4D')}</i>PICKPOCKETED! −${t.pts}</div>`; }
+  }
+  box.innerHTML = html; el.prepend(box);
+}
+// Scribble's ONE CRAYON remix: the artist gets black only (the server forces it too).
+function remixDrawPad(el, g) {
+  if (g.remix !== 'crayon') return;
+  const b = el.querySelector('.pal button[data-c="0"]'); if (b) b.click();
+  const pal = el.querySelector('.pal'); if (pal) pal.outerHTML = `<div class="crayon"><i></i>ONE CRAYON REMIX: BLACK ONLY</div>`;
+}
+// Tug Wars POWER SURGE remix: while lightning is on your team, the whole phone crackles (TAP NOW!).
+function arcLive(s) {
+  const on = !!(s && s.phase === 'play' && s.game && s.game.surge && s.game.surge > net.now());
+  if (on === document.body.classList.contains('arcsurge')) return;
+  document.body.classList.toggle('arcsurge', on);
+  if (on) { buzz([50, 40, 50]); sound.play('power'); fx.pop('POWER SURGE! TAP!', fx.w / 2, fx.h * 0.16, '#FFE600', 34, 1.2); }
+}
+function viewVote() {
+  let el, built = '', lastStep = '', mine = null, sentAt = 0, revT = 0, pickOpen = false;
+  const v = () => S.data.vote;
+  function optBtn(o, i) {
+    const g = GAMES[o.game] || { name: o.game, c1: '#fff', c2: '#aaa', tag: '' };
+    return `<button class="vbtn" data-i="${i}" style="--c1:${g.c1};--c2:${g.c2}">
+      <span class="vic">${gameIcon(o.game, g.c1)}</span>
+      <span class="vtx"><b>${esc(g.name)}</b>${o.remix ? `<em><i>${REMIX_SVG(g.c1)}</i>REMIX · ${esc(o.remix.name)}</em>` : `<span>${esc(g.tag)}</span>`}</span>
+      <span class="vcnt">0</span><span class="vmine">MY VOTE</span><span class="vwin">PICKED!</span></button>`;
+  }
+  function hostTools(s) {
+    if (!s.isHost) return '';
+    return `<div class="vhost"><div class="row"><button class="btn sm vgo" style="--bc:#B6FF00">GO NOW</button><button class="btn sm ghost vpick">PICK MYSELF</button></div>
+      <div class="games vlist" style="display:none">${ORDER.map((id) => { const g = GAMES[id]; return `<button class="gcard ${s.played.includes(id) ? 'done' : ''}" data-g="${id}" style="--c1:${g.c1}"><b>${g.name}</b><span>${esc(g.tag)}</span></button>`; }).join('')}</div>
+      ${s.played.length ? '<button class="btn ghost sm vfin">CROWN THE CHAMPION NOW</button>' : ''}</div>`;
+  }
+  function build(s) {
+    const vo = v(), a = s.arc, A = ARC_ACT[a.act], k = `${vo.opts.map((o) => o.game + (o.remix ? o.remix.id : '')).join('|')}:${s.isHost}`;
+    built = k; lastStep = '';
+    el.innerHTML = `${arcPill(a)}
+      <div class="vsplash" style="--a1:${A.c1};--a2:${A.c2}"><i>${A.icon(A.c1)}</i><small>${A.n}</small><b>${A.name}</b><span>${esc(A.line)}</span></div>
+      ${a.act === 'finale' ? powerCard(a) : ''}
+      <div class="vhead"><span class="vq">${vo.opts.length > 1 ? 'VOTE THE NEXT GAME' : 'UP NEXT'}</span><span class="timer t"></span></div>
+      <div class="vbtns${vo.opts.length < 2 ? ' one' : ''}">${vo.opts.map(optBtn).join('')}</div>
+      <div class="vdrum"><i></i><b>DRUMROLL…</b><span>Eyes on the TV</span></div>
+      ${hostTools(s)}`;
+    el.querySelector('.vbtns').onclick = (e) => {
+      const b = e.target.closest('.vbtn'); if (!b || v().step !== 'vote') return;
+      const i = +b.dataset.i, now = Date.now(); if (i === mine || now - sentAt < 320) return;
+      sentAt = now; mine = i; send({ t: 'vote', i }); paint(S);
+      const r = b.getBoundingClientRect(); fx.burst(r.left + r.width / 2, r.top + r.height / 2, { n: 30, colors: [getComputedStyle(b).getPropertyValue('--c1').trim(), '#fff'], speed: 600 });
+      sound.play('coin'); buzz(30); b.animate([{ transform: 'scale(.92)' }, { transform: 'scale(1.04)' }, { transform: 'none' }], { duration: 300, easing: 'ease-out' });
+    };
+    const q = (c) => el.querySelector(c);
+    if (q('.vgo')) q('.vgo').onclick = () => host('next');
+    if (q('.vpick')) q('.vpick').onclick = () => { pickOpen = !pickOpen; q('.vlist').style.display = pickOpen ? 'grid' : 'none'; q('.vpick').textContent = pickOpen ? 'CLOSE' : 'PICK MYSELF'; };
+    if (q('.vlist')) q('.vlist').onclick = (e) => { const b = e.target.closest('.gcard'); if (b) host('pick', { game: b.dataset.g }); };
+    if (q('.vfin')) q('.vfin').onclick = () => { if (confirm('End the night now and crown the champion?')) host('final'); };
+  }
+  function paint(s) {
+    const vo = v(); if (!vo) return;
+    if (vo.mine != null && Date.now() - sentAt > 1500) mine = vo.mine;
+    el.dataset.step = vo.step;
+    el.classList.toggle('actcard', vo.step === 'wait' && !!vo.actCard);
+    const btns = el.querySelectorAll('.vbtn');
+    btns.forEach((b, i) => {
+      b.classList.toggle('mine', mine === i);
+      b.classList.toggle('win', vo.step === 'reveal' && vo.winner === i && el.classList.contains('shown'));
+      b.classList.toggle('lose', vo.step === 'reveal' && vo.winner !== i && el.classList.contains('shown'));
+      const c = b.querySelector('.vcnt'), n = String(vo.counts[i] || 0); if (c.textContent !== n) { c.textContent = n; c.animate([{ transform: 'scale(1.6)' }, { transform: 'none' }], { duration: 300 }); }
+    });
+    const t = el.querySelector('.t');
+    if (vo.step === 'wait') t.textContent = `OPENS IN ${left(vo.opens)}`;
+    else if (vo.step === 'vote') setTimer(t, left(vo.ends));
+    else t.textContent = '';
+    el.querySelector('.vq').textContent = vo.step === 'wait' ? 'GET READY' : vo.step === 'reveal' ? (el.classList.contains('shown') ? 'THE ROOM PICKED' : 'AND THE ROOM PICKED…') : vo.opts.length > 1 ? (mine == null ? 'TAP ONE!' : 'CHANGE IT ANY TIME') : 'UP NEXT';
+  }
+  function step(s) {
+    const vo = v(); if (!vo || vo.step === lastStep) return; const prev = lastStep; lastStep = vo.step;
+    if (vo.step === 'wait' && vo.actCard) { sound.play('drumroll'); buzz([30, 60, 30]); }
+    if (vo.step === 'vote' && prev) { sound.play('go'); buzz(60); el.querySelectorAll('.vbtn').forEach((b, i) => b.animate([{ transform: `translateX(${i ? 40 : -40}px) scale(.8)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 420, delay: i * 90, easing: 'cubic-bezier(.2,1.5,.4,1)', fill: 'backwards' })); }
+    if (vo.step === 'reveal') {
+      el.classList.remove('shown'); clearTimeout(revT);
+      const hold = vo.opts.length > 1 ? 2300 : 300;
+      revT = setTimeout(() => {
+        el.classList.add('shown'); paint(S);
+        const won = mine === vo.winner, w = el.querySelectorAll('.vbtn')[vo.winner];
+        if (w) { const r = w.getBoundingClientRect(); fx.burst(r.left + r.width / 2, r.top + r.height / 2, { n: 50, colors: [getComputedStyle(w).getPropertyValue('--c1').trim(), '#fff', '#FFE600'], speed: 800 }); }
+        if (vo.opts.length > 1 && mine != null) { fx.pop(won ? 'YOUR PICK!' : 'OUTVOTED!', fx.w / 2, fx.h * 0.22, won ? '#B6FF00' : '#FF6B6B', 40, 1.2); sound.play(won ? 'cheer' : 'nope'); buzz(won ? [40, 30, 90] : 120); } else sound.play('ding');
+      }, hold);
+    }
+  }
+  return {
+    cls: 'votev',
+    build(e, s) { el = e; mine = null; build(s); step(s); paint(s); },
+    update(s) {
+      const vo = v(); if (!vo) return;
+      const k = `${vo.opts.map((o) => o.game + (o.remix ? o.remix.id : '')).join('|')}:${s.isHost}`;
+      if (k !== built) { build(s); const l = el.querySelector('.vlist'), pb = el.querySelector('.vpick'); if (pickOpen && l && pb) { l.style.display = 'grid'; pb.textContent = 'CLOSE'; } else pickOpen = false; }
+      step(s); paint(s);
+    },
+    event(m) { if (m.k === 'avoteOpen') { mine = null; } },
+    exit() { clearTimeout(revT); },
+  };
+}
+
 // ---- intro
 function viewIntro() {
   return {
@@ -334,7 +477,7 @@ function viewBoard() {
       el.classList.add('center'); const d = s.data;
       el.innerHTML = `<div class="sub" style="font-family:Bungee;letter-spacing:.15em">OVERALL</div><div class="bigrank">${ord(d.rank)}</div><div class="hx"><span class="cu">0</span> PTS</div>
         <div class="sub">${d.rank === 1 ? 'You’re leading. Don’t blow it.' : `${esc(d.leader)} is in front.`}</div>${d.courtWin ? `<div class="pill cwin"><i>${GAVEL_SVG}</i>+${d.courtWin} FROM THE ROOM COURT</div>` : ''}${crownCard(s)}
-        ${s.isHost ? `<button class="btn next">${s.played.length >= ORDER.length ? 'CROWN THE CHAMPION' : 'NEXT GAME'}</button>` : ''}${emoteBar()}`;
+        ${s.isHost ? `<button class="btn next">${s.arc && s.arc.len ? (s.arc.slot + 1 >= s.arc.len ? 'CROWN THE CHAMPION' : 'NEXT GAME') : s.played.length >= ORDER.length ? 'CROWN THE CHAMPION' : 'NEXT GAME'}</button>` : ''}${emoteBar()}`;
       const n = el.querySelector('.next'); if (n) n.onclick = () => host('next');
       rankIn(el.querySelector('.bigrank')); countUp(el.querySelector('.cu'), s.me.score, 1300);
       if (d.rank === 1) { fx.confetti(60); buzz([40, 30, 40]); }
@@ -348,16 +491,68 @@ function viewFinal() {
       el.innerHTML = `${d.rank === 1 ? '<div class="hx" style="color:#ffe600;text-shadow:0 0 20px #ffe600">CHAMPION OF THE COUCH!</div>' : '<div class="sub" style="font-family:Bungee">FINAL STANDINGS</div>'}
         <div class="me"><span class="av">${avatarSVG(s.me.avatar, COLORS[s.me.color % 16])}</span></div>
         <div class="bigrank">${ord(d.rank)}</div>${medal(d.rank)}<div class="hx"><span class="cu">0</span> PTS</div>
-        <div class="nightline"><b>NIGHT ${d.night || 1}</b>${stars(d.series)}<span>${d.series ? `${d.series} night${d.series > 1 ? 's' : ''} won` : 'No nights won yet'}</span></div>
+        <div class="nightline"><b>NIGHT ${d.night || 1}</b>${stars(d.series)}<span>${d.series ? `${d.series} night${d.series > 1 ? 's' : ''} won` : 'No nights won yet'}</span></div>${myRecords(s)}
         ${s.isHost ? `<button class="btn again">RUN IT BACK</button><div class="sub muted" style="font-size:14px">Series wins are kept. Everyone but the champ starts the next night with a ${s.data.headStart || 100} point head start.</div><button class="btn ghost lob">BACK TO LOBBY</button>` : '<div class="sub muted">The host can run it back. Series wins carry over.</div>'}${emoteBar('SAY SOMETHING')}`;
       const a = el.querySelector('.again'); if (a) { a.onclick = () => host('again'); el.querySelector('.lob').onclick = () => host('lobby'); }
       rankIn(el.querySelector('.bigrank')); countUp(el.querySelector('.cu'), s.me.score, 1800);
       celebrate(d.rank);
+      if ((d.records || []).length) setTimeout(() => { fx.pop('NEW RECORD!', fx.w / 2, fx.h * 0.18, '#FF2E88', 44, 1.8); sound.play('stamp'); buzz([40, 30, 40, 30, 120]); }, 2200);
       if (d.rank === 1) { buzz([80, 60, 80, 60, 200]); let n2 = 0; this.iv = setInterval(() => { fx.fountain(fx.w * (0.2 + Math.random() * 0.6), fx.h, 40); if (++n2 % 3 === 0) fx.confetti(40); if (n2 > 14) clearInterval(this.iv); }, 700); }
     },
     exit() { clearInterval(this.iv);
     },
   };
+}
+
+// ------------------------------------------------------------ HIGHLIGHT REEL + HALL OF FAME (drop 3)
+// During the reel the phone stays quiet (eyes on the TV) until the TV hands you an award: then it flips
+// into a shiny trophy card. The server says when each of your awards is revealed, on the shared clock.
+function reelCard(a, big) {
+  const c = AWARD_COL[a.key] || '#FFE600';
+  return `<div class="pr-card${big ? ' big' : ''}" style="--k:${c}"><div class="pr-shine"></div><div class="pr-tro">${trophySVG(a.key)}</div><div class="pr-txt"><small>YOU WON</small><b>${esc(a.name)}</b><span>${esc(a.line)}</span></div></div>`;
+}
+function viewReel() {
+  return {
+    build(el, s) {
+      el.classList.add('center', 'preel');
+      el.innerHTML = `<div class="pr-bug"><i></i>HIGHLIGHT REEL</div><div class="pr-main"></div>
+        ${s.isHost ? '<button class="btn sm ghost pr-skip">SKIP AHEAD</button>' : ''}${emoteBar('REACT TO THE REPLAY')}`;
+      const sk = el.querySelector('.pr-skip'); if (sk) sk.onclick = () => host('next');
+      this.el = el; this.shown = -1; this.wait = '';
+      this.paint(s);
+      this.iv = setInterval(() => this.paint(S), 250);
+    },
+    update(s) { this.paint(s); },
+    paint(s) {
+      if (!s || s.phase !== 'reel' || !this.el) return;
+      const r = s.data.reel || {}, e = net.now() - (r.start || 0), mine = r.mine || [];
+      const got = mine.filter((a) => e >= a.at), main = this.el.querySelector('.pr-main');
+      if (!got.length) {
+        const w = e < (r.awardsAt || 0) ? 'roll' : 'awards';
+        if (w === this.wait && this.shown === 0) return;
+        this.wait = w; this.shown = 0;
+        main.innerHTML = `<div class="pr-wait"><div class="pr-reel">${REEL_SVG}</div><div class="hx">EYES ON<br>THE TV</div><div class="sub">${w === 'roll' ? 'The best bits of the night are rolling. Shout at the replays.' : 'The awards are on. Is one of them yours?'}</div></div>`;
+        return;
+      }
+      if (got.length === this.shown) return;
+      const fresh = this.shown >= 0;
+      this.shown = got.length;
+      main.innerHTML = `<div class="pr-cards">${got.slice().reverse().map((a, i) => reelCard(a, i === 0 && got.length === 1)).join('')}</div>`;
+      if (fresh) {
+        const c = AWARD_COL[got[got.length - 1].key] || '#FFE600';
+        flash(c, 600); sound.play('fanfare'); buzz([60, 40, 60, 40, 200]);
+        fx.confetti(130, [c, '#FFE600', '#FF2E88', '#fff']); setTimeout(() => fx.fountain(fx.w / 2, fx.h, 60), 300);
+        main.querySelector('.pr-card')?.animate([{ transform: 'rotateY(180deg) scale(.4)', opacity: 0 }, { transform: 'rotateY(-12deg) scale(1.06)', opacity: 1, offset: 0.7 }, { transform: 'none' }], { duration: 750, easing: 'cubic-bezier(.2,1.2,.4,1)' });
+      }
+    },
+    exit() { clearInterval(this.iv); this.el = null; },
+  };
+}
+// Final screen: a record you broke tonight goes into the hall of fame.
+function myRecords(s) {
+  const recs = s.data.records || []; if (!recs.length) return '';
+  const val = (r, v) => (r.unit === 's' ? `${v}s` : `${v} ${String(r.unit || '').toUpperCase()}`);
+  return recs.map((r) => `<div class="pr-rec"><small>NEW RECORD · HALL OF FAME</small><b>${esc(r.label)}</b><span>${esc(val(r, r.value))}${r.prev != null ? ` · beat ${esc(val(r, r.prev))}` : ''}</span></div>`).join('');
 }
 
 // ------------------------------------------------------------ SCRIBBLE
@@ -457,6 +652,7 @@ function drawPad(g) {
       });
       const up = () => { if (!stroke) return; flush(); clearInterval(timer); stroke = null; };
       cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up); cv.addEventListener('lostpointercapture', up);
+      remixDrawPad(el, g);
       this.el = el;
     },
     update(s) {
@@ -1393,6 +1589,681 @@ function viewCourt(s) {
     },
     exit() { clearTimeout(this.tm); this.el = null; },
   };
+}
+
+// ------------------------------------------------------------ QUICK DRAW
+// Your duel: the whole phone is a holster. Thumb down = holstered. On DRAW (on the TV, never here):
+// lift and slam. Lifting early is a flinch, and a flinch is a misfire. The phone gives nothing away
+// about timing; it only says what your thumb is doing and, after the shot, how it went.
+const QD_GUN = (c = '#FFE600') => `<svg viewBox="0 0 200 120"><path d="M30 60 L120 60" stroke="#140a2e" stroke-width="0"/><rect x="20" y="30" width="110" height="40" rx="14" fill="${c}" stroke="#140a2e" stroke-width="7"/><rect x="124" y="37" width="40" height="26" rx="6" fill="#FF8A00" stroke="#140a2e" stroke-width="7"/><path d="M32 64 L66 64 L56 112 L24 112 Z" fill="#FF2E88" stroke="#140a2e" stroke-width="7" stroke-linejoin="round"/><path d="M70 70 A14 14 0 0 0 98 70" fill="none" stroke="#140a2e" stroke-width="7"/><rect x="34" y="38" width="56" height="7" rx="3" fill="#fff9"/></svg>`;
+const QD_HOLSTER = '<svg viewBox="0 0 120 170"><path d="M14 20 Q60 4 106 20 L96 150 Q60 172 24 150 Z" fill="#9a5230" stroke="#140a2e" stroke-width="8" stroke-linejoin="round"/><path d="M26 40 Q60 28 94 40" fill="none" stroke="#e8a070" stroke-width="6" stroke-dasharray="8 8" stroke-linecap="round"/><circle cx="60" cy="96" r="18" fill="#FFE600" stroke="#140a2e" stroke-width="6"/><path d="M60 84 L64 93 L73 94 L66 100 L68 109 L60 104 L52 109 L54 100 L47 94 L56 93 Z" fill="#FF8A00"/></svg>';
+function qdKey(g) {
+  if (g.role === 'duel') return `quickdraw:${g.n}:duel:${g.sub === 'replay' ? 'after' : 'live'}`;
+  return `quickdraw:${g.n}:${g.role}:${g.late ? 'late' : ''}`;
+}
+function viewQuickdraw(s) {
+  const g = s.game || s.gallery;
+  if (g.role === 'duel') return g.sub === 'replay' ? viewQdAfter(g) : viewQdDuel(g);
+  return viewQdWatch(g);
+}
+function viewQdDuel(g0) {
+  const col = meCol();
+  let el, pad, ptrs = new Set(), state = 'idle', over = false, motion = null;
+  const T = (t, sub) => { el.querySelector('.qdt').textContent = t; if (sub != null) el.querySelector('.qds').textContent = sub; };
+  const paint = () => {
+    pad.className = 'qdpad ' + state;
+    if (over) return;
+    if (state === 'idle') T('THUMB HERE', 'Hold it down. That’s your holster.');
+    else if (state === 'hol') T('HOLSTERED', 'Phone by your side. Eyes on the TV.');
+    else if (state === 'lifted') T('SLAM IT!', motion?.ok ? 'Tap the screen, or whip the phone up' : 'Tap anywhere');
+    else if (state === 'fired') T('BANG!', '');
+  };
+  const down = (e) => {
+    e.preventDefault();
+    if (!unlocked) { unlocked = true; sound.unlock(); }
+    if (motion && !motion.asked) motion.ask();
+    const fresh = ptrs.size === 0; ptrs.add(e.pointerId);
+    if (!fresh || over) return; // a second finger while holding does nothing
+    input({ k: 'down' });
+    const live = ['draw', 'shot'].includes(S?.game?.sub);
+    if (state === 'lifted' || (state === 'idle' && live)) { state = 'fired'; buzz(70); sound.play('bang'); flash('#FFE600', 300); shake(root, 12, 300); fx.burst(e.clientX, e.clientY, { n: 30, colors: ['#FFE600', '#FF8A00', '#fff'], speed: 700 }); fx.pop('BANG!', fx.w / 2, fx.h * 0.3, '#FFE600', 70, 0.9); }
+    else if (state === 'idle') { state = 'hol'; buzz(25); sound.play('click'); fx.ring(e.clientX, e.clientY, '#B6FF00', 120, 0.45, 8); }
+    paint();
+  };
+  const up = (e) => {
+    if (!ptrs.has(e.pointerId)) return;
+    ptrs.delete(e.pointerId);
+    if (ptrs.size || over) return;
+    const cancel = e.type === 'pointercancel';
+    input({ k: 'up', c: cancel ? 1 : 0 });
+    if (state === 'hol') { const live = ['standoff', 'draw', 'shot'].includes(S?.game?.sub); state = live && !cancel ? 'lifted' : 'idle'; }
+    paint();
+  };
+  const vis = () => { if (document.hidden && ptrs.size) { ptrs.clear(); input({ k: 'up', c: 1 }); if (state === 'hol') state = 'idle'; paint(); } };
+  return {
+    cls: 'qdscr',
+    build(root2) {
+      el = root2; el.classList.add('full');
+      document.body.style.setProperty('--me2', col + '55');
+      el.innerHTML = `<div class="qdpad idle" style="--pc:${col}">
+        <div class="qdhint"><span class="pill">${g0.final ? 'FINAL SHOWDOWN' : `DUEL ${g0.n}`}</span><span class="vsl">VS <b style="color:${COLORS[g0.opp.color % 16]}">${esc(g0.opp.name)}</b>${g0.oppKing ? ' · THE KING' : g0.king ? ' · DEFEND THE HILL' : ''}</span></div>
+        <div class="qdholster"><i class="hol">${QD_HOLSTER}</i><i class="gun">${QD_GUN()}</i><i class="thumb"></i></div>
+        <div class="qdt"></div><div class="qds"></div>
+        <div class="qdrule">Lift before DRAW = misfire</div>
+        <div class="qdres"></div></div>`;
+      pad = el.querySelector('.qdpad');
+      pad.addEventListener('pointerdown', down, { passive: false });
+      addEventListener('pointerup', up); addEventListener('pointercancel', up);
+      document.addEventListener('visibilitychange', vis);
+      pad.addEventListener('contextmenu', (e) => e.preventDefault());
+      motion = qdMotion(() => { if (state === 'lifted' && !over) { input({ k: 'raise' }); state = 'fired'; buzz(70); sound.play('bang'); flash('#FFE600', 300); fx.pop('BANG!', fx.w / 2, fx.h * 0.3, '#FFE600', 70, 0.9); paint(); } });
+      buzz([60, 60, 60]);
+      // fresh screen (or a reconnect) with no thumb down: make sure the server agrees we're not holstered
+      if (g0.hol && !g0.result) input({ k: 'up', c: 1 });
+      paint();
+      this.update(S);
+    },
+    update(s2) {
+      const g = s2?.game; if (!g || g.role !== 'duel' || !pad) return;
+      if (g.result && !over) this.result(g.result);
+      if (g.sub === 'holster' && state === 'idle' && !this.nag) { this.nag = true; buzz([100, 60, 100]); fx.pop('THUMB DOWN!', fx.w / 2, fx.h * 0.25, '#FFB000', 40); }
+    },
+    event(m) { if (m.t === 'ev' && m.k === 'qdres' && !over) this.result({ won: m.won, how: m.how, ms: m.ms, opp: m.opp, pts: m.pts }); },
+    result(r) {
+      over = true;
+      const box = el.querySelector('.qdres');
+      let head, line, cls;
+      if (r.how === 'tie') { head = 'NOBODY DREW'; line = 'The king keeps the hill. Wake up!'; cls = 'meh'; }
+      else if (r.how === 'void') { head = 'CALLED OFF'; line = ''; cls = 'meh'; }
+      else if (r.won) { head = r.how === 'misfire' ? 'THEY FLINCHED!' : r.how === 'walkover' ? 'WALKOVER' : 'YOU WIN!'; line = r.ms != null ? `${r.ms} MS · +${r.pts}` : `+${r.pts}`; cls = 'good'; }
+      else if (r.how === 'misfire') { head = 'MISFIRE!'; line = 'You lifted before DRAW'; cls = 'bad'; }
+      else { head = 'TOO SLOW'; line = r.ms != null ? `${r.ms} MS vs ${r.opp} MS` : `They drew in ${r.opp} MS`; cls = 'bad'; }
+      box.innerHTML = `<b>${head}</b><span>${line}</span>`; box.className = 'qdres on ' + cls;
+      pad.classList.add('over');
+      T('', '');
+      if (cls === 'good') { flash('#b6ff00', 500); fx.confetti(110, [col, '#FFE600', '#fff', '#B6FF00']); sound.play('fanfare'); buzz([50, 40, 50, 40, 160]); }
+      else if (cls === 'bad') { flash('#ff4d4d', 500); shake(root, 16, 500); sound.play(r.how === 'misfire' ? 'boing' : 'nope'); buzz(300); }
+      else { sound.play('nope'); }
+      rankIn(box.querySelector('b'));
+    },
+    exit() { removeEventListener('pointerup', up); removeEventListener('pointercancel', up); document.removeEventListener('visibilitychange', vis); motion?.stop(); },
+  };
+}
+// The extra: on a secure page (https) with a motion sensor that really reports, whipping the phone up
+// after lifting your thumb also counts as the draw. On a plain-http LAN page this never switches on.
+function qdMotion(onRaise) {
+  if (!window.isSecureContext || typeof DeviceMotionEvent === 'undefined') return { ok: false, asked: true, ask() {}, stop() {} };
+  const m = { ok: false, asked: false, last: 0 };
+  const h = (e) => {
+    const a = e.accelerationIncludingGravity, r = e.rotationRate;
+    if (!a || a.x == null) return;
+    m.ok = true;
+    const now = performance.now();
+    const spin = r && r.beta != null ? Math.abs(r.beta) + Math.abs(r.gamma || 0) : 0;
+    const jerk = Math.hypot(a.x, a.y, a.z) - 9.8;
+    if ((spin > 260 || jerk > 9) && now - m.last > 600) { m.last = now; onRaise(); }
+  };
+  m.ask = () => {
+    m.asked = true;
+    try { if (typeof DeviceMotionEvent.requestPermission === 'function') DeviceMotionEvent.requestPermission().then((v) => { if (v === 'granted') addEventListener('devicemotion', h); }).catch(() => {}); else addEventListener('devicemotion', h); } catch {}
+  };
+  m.stop = () => removeEventListener('devicemotion', h);
+  if (typeof DeviceMotionEvent.requestPermission !== 'function') m.ask();
+  return m;
+}
+function viewQdAfter(g) {
+  const r = g.result || {};
+  return {
+    build(el) {
+      el.classList.add('center');
+      const good = r.won, how = r.how;
+      const head = how === 'tie' ? 'NOBODY DREW' : how === 'void' ? 'CALLED OFF' : good ? (how === 'misfire' ? 'THEY FLINCHED' : 'YOU WIN') : how === 'misfire' ? 'MISFIRE' : 'TOO SLOW';
+      el.innerHTML = `<div class="qdafter ${good ? 'good' : how === 'tie' ? '' : 'bad'}"><i class="gun">${QD_GUN(good ? '#FFE600' : '#9d8fd6')}</i>
+        <div class="hx">${head}</div>
+        ${r.ms != null ? `<div class="qdms"><b>${r.ms}</b><small>MS</small></div>` : ''}
+        ${r.opp != null ? `<div class="sub">They drew in ${r.opp} ms</div>` : ''}
+        ${r.cold ? '<div class="sub">You weren’t holstered at DRAW: +150 ms</div>' : ''}
+        ${good && r.pts ? `<div class="pill qdpts">+${r.pts}${g.king && g.streak > 1 ? ` · ${g.streak} IN A ROW` : ''}</div>` : ''}
+        <div class="sub">${r.legend ? `${g.streak} in a row: you ride off into the sunset a LEGEND. +${r.legend}` : good ? 'You hold the hill. Next challenger incoming.' : 'Back of the line. Bet on the next one!'}</div>
+        <div class="sub dim">Slow-mo replay on the TV</div></div>`;
+    },
+  };
+}
+function viewQdWatch(g) {
+  const face = (f, cls = '') => (f ? `<span class="qdface ${cls}" style="--c:${COLORS[f.color % 16]}">${avatarSVG(f.avatar, COLORS[f.color % 16])}</span>` : '');
+  return {
+    build(el) {
+      el.classList.add('center');
+      const next = g.role === 'next';
+      el.innerHTML = `<div class="row" style="width:100%"><span class="pill">${g.final ? 'FINAL SHOWDOWN' : `DUEL ${g.n} OF ${g.of}`}</span><span class="spacer"></span><span class="pill">${g.w}W ${g.l}L</span></div>
+        ${next ? '<div class="qdnext">YOU’RE UP NEXT<small>Get your thumb ready</small></div>' : ''}
+        <div class="qdvs">${face(g.a, g.kingFace && g.kingFace.id === g.a.id ? 'king' : '')}<b>VS</b>${face(g.b, g.kingFace && g.kingFace.id === g.b.id ? 'king' : '')}</div>
+        <div class="qdnames"><span style="color:${COLORS[g.a.color % 16]}">${esc(g.a.name)}</span><span style="color:${COLORS[g.b.color % 16]}">${esc(g.b.name)}</span></div>
+        <div class="sub qdwin"></div>
+        <div class="sub">${g.late ? 'You joined mid-showdown: bet and heckle, you’re in the next game.' : 'Watch the TV. Bet when the window opens. Then make some noise.'}</div>
+        ${emoteBar('HECKLE THE DUELISTS')}`;
+      if (next) { buzz([60, 40, 60]); sound.play('beep'); }
+      this.el = el; this.update(S);
+    },
+    update(s2) {
+      const g2 = s2?.game || s2?.gallery; if (!g2 || !this.el) return;
+      const w = this.el.querySelector('.qdwin'); if (!w) return;
+      const r = g2.result;
+      const t = r ? (r.win ? `${r.win.name} WINS` : r.how === 'tie' ? 'NOBODY DREW' : '') : '';
+      if (w.textContent !== t) { w.textContent = t; if (t) { w.animate([{ transform: 'scale(1.6)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 360, easing: 'cubic-bezier(.2,1.4,.4,1)' }); } }
+    },
+  };
+}
+
+// ------------------------------------------------------------ FREEZE! (drop 3)
+// Alive: the whole phone is one pad in your colour. Tap to the beat while the music plays; when it cuts,
+// thumb down and hold dead still. The pad looks the same whether the music is on or off: you have to hear it.
+// Out (or watching from the couch): the DJ crew. HYPE while it plays, tempt a dancer while it's silent.
+const FZ_ICE = '#7FF3FF', FZ_PINK = '#FF66F5';
+const FZ_CUBE = '<svg viewBox="0 0 100 100"><rect x="8" y="8" width="84" height="84" rx="20" fill="#7FF3FF33" stroke="#E8FBFF" stroke-width="6"/><rect x="18" y="16" width="26" height="8" rx="4" fill="#fff" opacity=".8"/><rect x="16" y="30" width="8" height="18" rx="4" fill="#fff" opacity=".6"/><path d="M70 80 L80 70 M76 86 L88 74" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".7"/></svg>';
+const FZ_FLAKE = (c = '#fff') => `<svg viewBox="0 0 100 100" fill="none" stroke="${c}" stroke-width="7" stroke-linecap="round">${[0, 60, 120].map((a) => `<g transform="rotate(${a} 50 50)"><path d="M50 8 L50 92"/><path d="M38 18 L50 30 L62 18 M38 82 L50 70 L62 82"/></g>`).join('')}</svg>`;
+const FZ_EQ = '<svg viewBox="0 0 100 70"><g fill="#0b0620">' + [10, 26, 42, 58, 74].map((xx, i) => `<rect x="${xx}" y="${[30, 10, 22, 4, 26][i]}" width="12" height="${70 - [30, 10, 22, 4, 26][i]}" rx="5"><animate attributeName="y" values="${[30, 10, 22, 4, 26][i]};${[12, 34, 6, 28, 8][i]};${[30, 10, 22, 4, 26][i]}" dur="${0.5 + i * 0.07}s" repeatCount="indefinite"/><animate attributeName="height" values="${70 - [30, 10, 22, 4, 26][i]};${70 - [12, 34, 6, 28, 8][i]};${70 - [30, 10, 22, 4, 26][i]}" dur="${0.5 + i * 0.07}s" repeatCount="indefinite"/></rect>`).join('') + '</g></svg>';
+const FZ_SENSOR = '<svg viewBox="0 0 60 60" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"><rect x="20" y="8" width="20" height="40" rx="5"/><path d="M8 20 Q4 28 8 36 M52 20 Q56 28 52 36"/></svg>';
+function viewFreeze(s) {
+  const k = keyOf(s);
+  if (k === 'freeze:pad') return viewFreezePad(s);
+  if (k === 'freeze:win') return viewFreezeWin(s);
+  return viewFreezeCrew(s);
+}
+// The real motion sensor only works on a secure page (https), so it's an extra: when it reports data,
+// moving the phone while your thumb is down counts as a wobble too.
+const fzMotion = { asked: false, on: false, told: false, last: null, hot: 0 };
+function fzMotionStart() {
+  if (fzMotion.asked) return; fzMotion.asked = true;
+  if (!window.isSecureContext || typeof DeviceMotionEvent === 'undefined') return;
+  const listen = () => addEventListener('devicemotion', (e) => {
+    const r = e.rotationRate || {}, a = e.acceleration || {};
+    const rot = Math.hypot(r.alpha || 0, r.beta || 0, r.gamma || 0), acc = Math.hypot(a.x || 0, a.y || 0, a.z || 0);
+    if (r.alpha == null && a.x == null) return;
+    if (!fzMotion.on) { fzMotion.on = true; if (!fzMotion.told) { fzMotion.told = true; input({ k: 'mo' }); } }
+    fzMotion.hot = Math.max(rot / 80, acc / 2.4);
+  });
+  try {
+    if (typeof DeviceMotionEvent.requestPermission === 'function') DeviceMotionEvent.requestPermission().then((r) => { if (r === 'granted') listen(); }).catch(() => {});
+    else listen();
+  } catch {}
+}
+function viewFreezePad(s) {
+  const col = meCol();
+  let pad = null, ptr = null, sx = 0, sy = 0, t0 = 0, slid = false, shook = false, raf = 0, frost = null;
+  const send = (kk) => input({ k: kk, ts: net.now() });
+  return {
+    build(el) {
+      el.classList.add('full');
+      pad = document.createElement('div'); pad.className = 'fzpad'; pad.style.setProperty('--pc', col);
+      pad.innerHTML = `<div class="fz-rays"></div><div class="fz-frost"></div>
+        <div class="fz-me"><span class="fz-av">${avatarSVG(S.me.avatar, col)}</span><i class="fz-flake">${FZ_FLAKE()}</i></div>
+        <div class="fz-ready"><div class="fz-t">GET READY</div><div class="fz-s">TAP TO THE BEAT<br>MUSIC STOPS? <b>THUMB DOWN, HOLD STILL</b></div></div>
+        <div class="fz-hint"><i>${EYEMARK}</i>EARS ON THE MUSIC</div><i class="fz-sensor">${FZ_SENSOR}</i>`;
+      el.appendChild(pad);
+      frost = pad.querySelector('.fz-frost');
+      const me = pad.querySelector('.fz-me');
+      const down = (e) => {
+        e.preventDefault();
+        fzMotionStart();
+        if (ptr != null) return; // one thumb at a time
+        ptr = e.pointerId; sx = e.clientX; sy = e.clientY; t0 = performance.now(); slid = false; shook = false;
+        try { pad.setPointerCapture(ptr); } catch {}
+        send('d'); buzz(8);
+        pad.classList.add('dn');
+        frost.style.left = sx + 'px'; frost.style.top = sy + 'px';
+        fx.ring(sx, sy, '#fff', 80, 0.35, 6);
+        fx.burst(sx, sy, { n: 8, colors: [col, '#fff', FZ_ICE], speed: 380, size: 2.5, life: 0.3 });
+        me.animate([{ transform: 'scale(1.12, .86)' }, { transform: 'scale(.95, 1.06)' }, { transform: 'none' }], { duration: 220 });
+      };
+      const up = (e) => {
+        if (e.pointerId !== ptr) return;
+        ptr = null; send('u');
+        pad.classList.remove('dn', 'held');
+      };
+      pad.addEventListener('pointerdown', down, { passive: false });
+      pad.addEventListener('pointermove', (e) => {
+        if (e.pointerId !== ptr || slid) return;
+        if (Math.hypot(e.clientX - sx, e.clientY - sy) > 26) { slid = true; send('s'); pad.classList.add('slid'); setTimeout(() => pad?.classList.remove('slid'), 400); }
+      });
+      pad.addEventListener('pointerup', up); pad.addEventListener('pointercancel', up); pad.addEventListener('lostpointercapture', up);
+      pad.addEventListener('contextmenu', (e) => e.preventDefault());
+      const loop = () => {
+        raf = requestAnimationFrame(loop);
+        if (ptr == null) return;
+        const held = performance.now() - t0;
+        if (held > 260) pad.classList.add('held');
+        if (fzMotion.on && !shook && held > 220 && fzMotion.hot > 1) { shook = true; send('m'); }
+        fzMotion.hot *= 0.9;
+      };
+      raf = requestAnimationFrame(loop);
+      this.update(s);
+    },
+    update(s2) {
+      const g = s2.game; if (!g || !pad) return;
+      pad.classList.toggle('ready', g.sub === 'ready');
+      pad.classList.toggle('motion', fzMotion.on);
+    },
+    event(m) {
+      if (m.k === 'fzTempt') { buzz([60, 40, 60, 40, 90]); pad?.querySelector('.fz-av')?.animate([{ transform: 'rotate(-4deg)' }, { transform: 'rotate(4deg)' }, { transform: 'none' }], { duration: 300 }); }
+      else if (m.k === 'fzZapped') {
+        flash('#bff4ff', 900); shake(root, 18, 600); buzz(600); sound.play('zap');
+        fx.burst(fx.w / 2, fx.h * 0.45, { n: 60, colors: [FZ_ICE, '#fff', '#9fd8ff'], speed: 900, size: 5, life: 0.9 });
+        fx.pop(m.why || 'ZAPPED', fx.w / 2, fx.h * 0.3, FZ_ICE, 52, 1.6);
+      }
+    },
+    exit() { cancelAnimationFrame(raf); if (ptr != null) { ptr = null; send('u'); } pad = null; },
+  };
+}
+function viewFreezeWin(s) {
+  return {
+    build(el) {
+      const g = s.game, col = meCol();
+      el.classList.add('center', 'fzwin');
+      el.innerHTML = `<div class="fz-crown">${CROWN_SVG}</div><div class="fz-me big"><span class="fz-av">${avatarSVG(S.me.avatar, col)}</span></div>
+        <div class="hx" style="color:#FFE600;text-shadow:0 0 22px #FFE600">NEVER<br>WOBBLED!</div>
+        <div class="sub">${(g.winners || []).length > 1 ? `Last ones standing: ${esc(g.winners.join(', '))}` : 'Last one standing on the floor'}</div>`;
+      fx.confetti(140); sound.play('fanfare'); buzz([60, 40, 60, 40, 160]);
+      rankIn(el.querySelector('.hx'));
+    },
+  };
+}
+function viewFreezeCrew(s) {
+  let mode = '', el = null;
+  const g0 = s.game || s.gallery || {};
+  return {
+    build(e) {
+      el = e; el.classList.add('fzcrew');
+      const out = s.game && s.game.alive === false;
+      el.innerHTML = `<div class="fz-head">${out ? `<div class="fz-cube"><span class="fz-av">${avatarSVG(S.me.avatar, meCol())}</span><i>${FZ_CUBE}</i></div>` : `<div class="fz-cube couch"><span class="fz-av">${avatarSVG(S.me.avatar, meCol())}</span></div>`}
+        <div><div class="fz-h">${out ? esc(g0.why || 'ZAPPED') : 'JOIN THE CROWD'}</div><div class="fz-sh">${out ? 'You’re on the <b>DJ crew</b> now' : 'You’re on the <b>DJ crew</b>'}</div></div><b class="fz-hits"></b></div>
+        <div class="fz-body"></div>`;
+      if (out && viewFreezeCrew.seen !== S.me.id + ':' + g0.outRound) { viewFreezeCrew.seen = S.me.id + ':' + g0.outRound; el.querySelector('.fz-cube').animate([{ transform: 'scale(2) rotate(-12deg)', opacity: 0 }, { transform: 'scale(.9) rotate(4deg)', opacity: 1 }, { transform: 'none' }], { duration: 500, easing: 'cubic-bezier(.2,1.4,.4,1)' }); sound.play('crack'); }
+      el.querySelector('.fz-body').addEventListener('pointerdown', (ev) => {
+        const g = S?.game?.crew ? S.game : S?.gallery; if (!g) return;
+        const hb = ev.target.closest('.fz-hype');
+        if (hb) {
+          input({ k: 'hype' }); buzz(10); sound.play('tap');
+          fx.burst(ev.clientX, ev.clientY, { n: 12, colors: [FZ_PINK, '#FFE600', '#fff'], speed: 500, size: 3, life: 0.4 });
+          hb.animate([{ transform: 'scale(.94)' }, { transform: 'scale(1.03)' }, { transform: 'none' }], { duration: 180 });
+          const n = hb.querySelector('.fz-n'); if (n) n.textContent = String((+n.textContent || 0) + 1);
+          return;
+        }
+        const tb = ev.target.closest('.fz-target');
+        if (tb && !g.tempted && !this.sent) {
+          this.sent = tb.dataset.id; input({ k: 'tempt', to: tb.dataset.id }); buzz([20, 30, 60]); sound.play('pop');
+          const r = tb.getBoundingClientRect(); fx.burst(r.left + r.width / 2, r.top + r.height / 2, { n: 30, colors: [FZ_PINK, '#FFE600', FZ_ICE], speed: 600 });
+          fx.pop('SENT!', r.left + r.width / 2, r.top + r.height * 0.55, FZ_PINK, 30, 1);
+          el.querySelectorAll('.fz-target').forEach((b) => b.classList.toggle('picked', b === tb));
+          el.querySelector('.fz-body').classList.add('sent');
+        }
+      });
+      this.update(s);
+    },
+    update(s2) {
+      const g = s2.game && s2.game.crew ? s2.game : s2.gallery; if (!g || !el) return;
+      const hits = el.querySelector('.fz-hits'); const ht = g.hits ? `GOT ’EM ×${g.hits}` : ''; if (hits.textContent !== ht) hits.textContent = ht;
+      const md = g.sub === 'done' ? 'done' : g.sub === 'ready' ? 'ready' : g.music ? 'hype' : `tempt:${g.round}:${(g.targets || []).map((c) => c.id).join(',')}`;
+      if (md === mode) return;
+      const wasTempt = mode.startsWith('tempt:') && md.startsWith('tempt:') && mode.split(':')[1] === md.split(':')[1];
+      mode = md;
+      const body = el.querySelector('.fz-body');
+      if (!wasTempt) { this.sent = null; body.classList.remove('sent'); }
+      if (md === 'done') body.innerHTML = `<div class="fz-done"><div class="fz-t2">LAST ${(g.winners || []).length > 1 ? 'ONES' : 'ONE'} STANDING</div><div class="fz-names">${(g.winners || []).map((n) => `<b>${esc(n)}</b>`).join('')}</div></div>`;
+      else if (md === 'ready') body.innerHTML = `<div class="fz-wait"><div class="fz-t2">GET READY</div><div class="sub">Music on: hammer HYPE. Music off: tempt a dancer to crack.</div></div>`;
+      else if (md === 'hype') {
+        body.innerHTML = `<button class="fz-hype"><span class="fz-eq">${FZ_EQ}</span><b>HYPE!</b><small>tap to the beat · <span class="fz-n">${g.hype || 0}</span></small></button>`;
+        body.firstChild.animate([{ transform: 'scale(.6)', opacity: 0 }, { transform: 'scale(1.04)' }, { transform: 'none', opacity: 1 }], { duration: 320, easing: 'cubic-bezier(.2,1.4,.4,1)' });
+      } else {
+        const ts = g.targets || [];
+        body.innerHTML = `<div class="fz-t2 tempt">MAKE ONE CRACK</div><div class="fz-grid n${Math.min(ts.length, 9)}">${ts.map((c) => `<button class="fz-target${(g.tempted || this.sent) === c.id ? ' picked' : ''}" data-id="${esc(c.id)}" style="--c:${COLORS[(c.color || 0) % 16]}"><span class="av">${avatarSVG(c.avatar || 0, COLORS[(c.color || 0) % 16])}</span><b>${esc(c.name || '')}</b></button>`).join('')}</div>`;
+        if (g.tempted || this.sent) body.classList.add('sent');
+        body.querySelectorAll('.fz-target').forEach((b, i) => b.animate([{ transform: 'scale(0)' }, { transform: 'scale(1.1)' }, { transform: 'none' }], { duration: 260, delay: i * 30, fill: 'backwards' }));
+        if (!wasTempt) { buzz([40, 30, 40]); }
+      }
+    },
+    event(m) {
+      if (m.k === 'fzGotEm') { fx.confetti(90, [FZ_PINK, FZ_ICE, '#FFE600', '#fff']); fx.pop('GOT ’EM!', fx.w / 2, fx.h * 0.3, FZ_PINK, 54, 1.5); if (m.name) setTimeout(() => fx.pop(`${String(m.name).toUpperCase()} CRACKED`, fx.w / 2, fx.h * 0.38, FZ_ICE, 24, 1.4), 150); sound.play('fanfare'); }
+    },
+  };
+}
+
+// ============================================================ HOT SEAT (drop 3)
+// One player secretly sets a dial about themselves; the rest grill them out loud, then lock a guess.
+// The phone is just the dial (and the seat's reaction buttons): the question lives on the TV.
+hsStyles();
+const HS_EYE = '<svg viewBox="0 0 64 40"><path d="M4 20 Q32 -6 60 20 Q32 46 4 20 Z" fill="none" stroke="#ffb3d6" stroke-width="5" stroke-linejoin="round"/><circle cx="32" cy="20" r="9" fill="#ffb3d6"/></svg>';
+function hsKey(s) {
+  const g = s.game;
+  if (g.role === 'seat') return `hs:${g.turn}:seat:${g.sub === 'pick' ? 'pick' : g.sub === 'secret' ? 'secret' : g.sub === 'reveal' ? 'reveal' : 'talk'}`;
+  return `hs:${g.turn}:guess:${g.sub === 'pick' ? 'pick' : g.sub === 'secret' ? 'wait' : g.sub === 'reveal' ? 'reveal' : g.locked ? 'locked' : 'dial'}`;
+}
+function viewHotSeat(s) {
+  const g = s.game;
+  if (g.sub === 'pick') return viewHsPick(s);
+  if (g.sub === 'reveal') return viewHsReveal(s);
+  if (g.role === 'seat') return g.sub === 'secret' ? viewHsSecret(s) : viewHsTalk(s);
+  if (g.sub === 'secret') return viewHsWait(s);
+  return g.locked ? viewHsLocked(s) : viewHsDial(s);
+}
+// The armchair with someone's critter in it, under a little spotlight.
+const hsSeatArt = (c, lamp = true) => `<div class="hsp-seatart">${lamp ? `<i class="lamp">${LAMP}</i>` : ''}${chairBack('hsp')}<span class="sit">${avatarSVG(c.avatar, COLORS[c.color % 16])}</span>${chairFront('hsp')}</div>`;
+// A few heckles anyone off the seat can throw at the TV (rate-limited here and on the server).
+function hsHeckles(box) {
+  box.innerHTML = `<div class="elabel">HECKLE FROM THE COUCH</div><div class="hsp-heck">${HS_HECKLES.map(([w, c], i) => `<button data-h="${i}" style="--c:${c}">${w}</button>`).join('')}</div>`;
+  let at = 0;
+  box.querySelector('.hsp-heck').onclick = (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    const now = Date.now(); if (now - at < 1100) { buzz(15); return; } at = now;
+    input({ k: 'heckle', h: +b.dataset.h }); buzz(12); sound.play('pop');
+    const r = b.getBoundingClientRect(); fx.pop(HS_HECKLES[+b.dataset.h][0], r.left + r.width / 2, r.top - 8, HS_HECKLES[+b.dataset.h][1], 24, 0.8);
+    const row = box.querySelector('.hsp-heck'); row.classList.add('cool'); setTimeout(() => row.classList.remove('cool'), 1100);
+  };
+}
+// The dial: a big chunky knob. Drag around it (or tap the ring) and it clicks from notch to notch with a
+// buzz on every one, a heavier thunk at either end. Values snap to the question's step.
+function hsDial(box, d, { value = null, color = meCol(), onChange } = {}) {
+  const steps = Math.max(1, Math.round((d.max - d.min) / d.step));
+  let pos = value == null ? Math.round(steps / 2) : Math.max(0, Math.min(steps, Math.round((value - d.min) / d.step))), idx = pos, on = true;
+  const A0 = 135, SW = 270, rad = (a) => (a * Math.PI) / 180, P = (a, r) => [Math.cos(rad(a)) * r, Math.sin(rad(a)) * r];
+  const angOf = (i) => A0 + (i / steps) * SW;
+  const arcD = (r, a0, a1) => { const [x0, y0] = P(a0, r), [x1, y1] = P(Math.max(a0 + 0.01, a1), r); return `M${x0.toFixed(1)} ${y0.toFixed(1)} A${r} ${r} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${x1.toFixed(1)} ${y1.toFixed(1)}`; };
+  const every = steps > 40 ? 2 : 1;
+  let ticks = '';
+  for (let i = 0; i <= steps; i += every) { const [x0, y0] = P(angOf(i), 142), [x1, y1] = P(angOf(i), i === 0 || i === steps ? 160 : 154); ticks += `<line class="tk" data-i="${i}" x1="${x0.toFixed(1)}" y1="${y0.toFixed(1)}" x2="${x1.toFixed(1)}" y2="${y1.toFixed(1)}"/>`; }
+  let grips = '';
+  for (let i = 0; i < 18; i++) { const a = i * 20; grips += `<rect x="-6" y="-104" width="12" height="20" rx="6" fill="#ffffff22" transform="rotate(${a})"/>`; }
+  box.innerHTML = `<div class="hsd" style="--dc:${color}"><svg viewBox="-172 -172 344 344">
+    <defs><radialGradient id="hsdk" cx=".38" cy=".3" r=".9"><stop offset="0" stop-color="#6b3fb0"/><stop offset=".55" stop-color="#2a1260"/><stop offset="1" stop-color="#120630"/></radialGradient>
+    <radialGradient id="hsdb" cx=".5" cy=".5" r=".5"><stop offset=".8" stop-color="#1a0b40"/><stop offset="1" stop-color="#0b0420"/></radialGradient>
+    <filter id="hsdg" filterUnits="userSpaceOnUse" x="-190" y="-190" width="380" height="380"><feGaussianBlur stdDeviation="7"/></filter></defs>
+    <circle r="166" fill="url(#hsdb)" stroke="${color}" stroke-width="3" opacity=".95"/>
+    <circle r="166" fill="none" stroke="${color}" stroke-width="10" opacity=".25" filter="url(#hsdg)"/>
+    ${ticks}
+    <path d="${arcD(124, A0, A0 + SW)}" stroke="#ffffff16" stroke-width="18" fill="none" stroke-linecap="round"/>
+    <path class="glow" d="" stroke="${color}" stroke-width="22" fill="none" stroke-linecap="round" opacity=".55" filter="url(#hsdg)"/>
+    <path class="fill" d="" stroke="${color}" stroke-width="16" fill="none" stroke-linecap="round"/>
+    <g class="knob"><circle r="104" fill="#0b0420" transform="translate(0 7)"/><circle r="104" fill="url(#hsdk)" stroke="#140a2e" stroke-width="6"/>${grips}
+      <rect x="-9" y="-98" width="18" height="40" rx="9" fill="${color}" stroke="#140a2e" stroke-width="4"/><circle r="104" fill="none" stroke="#ffffff30" stroke-width="3" stroke-dasharray="120 600" transform="rotate(200)"/></g>
+    <circle r="62" fill="#0b0420" stroke="#ffffff22" stroke-width="3"/>
+    <text class="val" y="${d.unit ? 18 : 26}">0</text>${d.unit ? `<text class="unit" y="46">${esc(d.unit)}</text>` : ''}
+  </svg><div class="grab"></div></div>
+  <div class="hsd-ends"><span class="lo">${esc(d.lo)}</span><span class="hi">${esc(d.hi)}</span></div>`;
+  const root2 = box.querySelector('.hsd'), svgEl = root2.querySelector('svg'), val = root2.querySelector('.val');
+  val.style.transformBox = 'fill-box'; val.style.transformOrigin = 'center';
+  const draw = () => {
+    const a = angOf(idx);
+    root2.querySelector('.fill').setAttribute('d', arcD(124, A0, a));
+    root2.querySelector('.glow').setAttribute('d', arcD(124, A0, a));
+    root2.querySelector('.knob').setAttribute('transform', `rotate(${(a - 270).toFixed(1)})`);
+    val.textContent = String(d.min + idx * d.step);
+    root2.querySelectorAll('.tk').forEach((t) => { const i = +t.dataset.i; t.classList.toggle('on', i < idx); t.classList.toggle('cur', i === idx || (every > 1 && Math.abs(i - idx) < every && i <= idx && i + every > idx)); });
+  };
+  const tipXY = () => { const r = svgEl.getBoundingClientRect(), k = r.width / 344, [px, py] = P(angOf(idx), 124); return [r.left + r.width / 2 + px * k, r.top + r.height / 2 + py * k]; };
+  const changed = (prev) => {
+    draw();
+    const end = idx === 0 || idx === steps;
+    buzz(end ? 28 : 8); sound.play(end ? 'clunk' : 'notch', { n: Math.min(30, idx) });
+    val.animate([{ transform: 'scale(1.28)' }, { transform: 'scale(1)' }], { duration: 160, easing: 'cubic-bezier(.2,1.6,.4,1)' });
+    const [tx, ty] = tipXY(); fx.burst(tx, ty, { n: end ? 14 : 5, colors: [color, '#fff'], speed: end ? 420 : 260, size: 2.5, life: 0.3 });
+    if (end) shake(root2, 4, 160);
+    void prev; onChange?.(d.min + idx * d.step);
+  };
+  const angleAt = (e) => { const r = svgEl.getBoundingClientRect(); return [Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)) * 180 / Math.PI, Math.hypot(e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2)) / (r.width / 2)]; };
+  let last = null;
+  const grab = root2.querySelector('.grab');
+  grab.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); if (!on) return;
+    try { grab.setPointerCapture(e.pointerId); } catch {}
+    const [a, dist] = angleAt(e); last = a;
+    // a tap out on the ring jumps straight there
+    const rel = ((a - A0) % 360 + 360) % 360;
+    if (dist > 0.6 && rel <= SW) { const ni = Math.round((rel / SW) * steps); if (ni !== idx) { const p = idx; idx = ni; pos = ni; changed(p); } }
+  }, { passive: false });
+  grab.addEventListener('pointermove', (e) => {
+    if (last == null || !on) return;
+    const [a] = angleAt(e); let da = a - last; last = a;
+    if (da > 180) da -= 360; if (da < -180) da += 360;
+    pos = Math.max(0, Math.min(steps, pos + (da / SW) * steps * 1.1));
+    const ni = Math.round(pos); if (ni !== idx) { const p = idx; idx = ni; changed(p); }
+  });
+  const up = () => { last = null; pos = idx; };
+  grab.addEventListener('pointerup', up); grab.addEventListener('pointercancel', up);
+  draw();
+  return {
+    get value() { return d.min + idx * d.step; },
+    nudge(k) { if (!on) return; const ni = Math.max(0, Math.min(steps, idx + k)); if (ni === idx) { buzz(30); shake(root2, 5, 160); return; } const p = idx; idx = ni; pos = ni; changed(p); },
+    enable(v) { on = v; root2.classList.toggle('off', !v); },
+  };
+}
+// Dial + nudges + lock: the whole job for the seat (secret answer) and for every guesser.
+function hsDialPanel(el, g, { lockLabel, onLock, live = true }) {
+  const box = document.createElement('div'); el.appendChild(box);
+  let pend = null, tm = 0;
+  const dial = hsDial(box, g.dial, { value: g.mine, onChange: (v) => { pend = v; if (!tm) tm = setTimeout(() => { tm = 0; if (pend != null) input({ k: 'dial', v: pend }); }, 250); } });
+  const row = document.createElement('div'); row.className = 'hsd-row';
+  row.innerHTML = `<button class="hsd-nudge" data-k="-1" style="--dc:${meCol()}">−</button><button class="btn hsp-lock"><i>${PADLOCK('#140a2e')}</i><span>${lockLabel}</span></button><button class="hsd-nudge" data-k="1" style="--dc:${meCol()}">+</button>`;
+  el.appendChild(row);
+  row.querySelectorAll('.hsd-nudge').forEach((b) => { b.onclick = () => dial.nudge(+b.dataset.k); });
+  const lock = row.querySelector('.hsp-lock');
+  lock.onclick = () => {
+    if (lock.disabled) { buzz(20); return; }
+    lock.disabled = true; dial.enable(false);
+    input({ k: 'lock', v: dial.value });
+    sound.play('clunk'); buzz([30, 40, 120]); flash('#FFE600', 300);
+    const r = lock.getBoundingClientRect(); fx.burst(r.left + r.width / 2, r.top, { n: 30, colors: ['#FFE600', '#fff', meCol()], speed: 600 });
+    fx.pop('LOCKED!', fx.w / 2, r.top - 30, '#FFE600', 44, 0.9);
+    onLock?.(dial.value);
+  };
+  if (!live) { lock.disabled = true; }
+  return { dial, lock, setLive(v, label) { lock.disabled = !v; if (label) lock.querySelector('span').textContent = label; }, exit() { clearTimeout(tm); } };
+}
+function viewHsPick(s) {
+  const g = s.game, mine = g.role === 'seat';
+  let tm = 0;
+  return {
+    build(el) {
+      el.classList.add('center', 'hsp');
+      el.innerHTML = `<div class="hsp-head"><i>${HS_EYE}</i>TURN ${g.turn} OF ${g.turns}</div><div class="hsp-big">WHO’S GOING IN<br>THE HOT SEAT?</div><div class="hsp-seatart"><i class="lamp">${LAMP}</i>${chairBack('hsq')}${chairFront('hsq')}</div><div class="hsp-sub">Eyes on the TV…</div>`;
+      // hold the news until the TV's spotlight lands
+      tm = setTimeout(() => {
+        if (!el.isConnected) return;
+        if (mine) {
+          el.innerHTML = `<div class="hsp-head"><i>${HS_EYE}</i>TURN ${g.turn} OF ${g.turns}</div><div class="hsp-big" style="color:#FFE600">YOU’RE IN<br>THE HOT SEAT!</div>${hsSeatArt(s.me)}<div class="hsp-sub">Answer about yourself, in secret.<br>Be honest. They’ll know.</div>`;
+          flash('#FF5FA8', 600); shake(root, 12, 420); buzz([80, 40, 80, 40, 220]); sound.play('fanfare'); fx.confetti(110, ['#FF5FA8', '#FFE600', '#fff', meCol()]);
+        } else {
+          el.innerHTML = `<div class="hsp-head"><i>${HS_EYE}</i>TURN ${g.turn} OF ${g.turns}</div><div class="hsp-big">${esc(g.seat.name)}<br><span style="font-size:24px;color:#FFE600">TAKES THE SEAT</span></div>${hsSeatArt(g.seat)}<div class="hsp-sub">Get ready to grill them.</div>`;
+          sound.play('pop'); buzz(30);
+        }
+        el.firstElementChild?.nextElementSibling?.animate([{ transform: 'scale(2)', opacity: 0 }, { transform: 'scale(.95)', opacity: 1, offset: 0.7 }, { transform: 'none' }], { duration: 450, easing: 'cubic-bezier(.2,1.4,.4,1)' });
+      }, Math.max(0, Math.min(3200, g.ends - net.now() - 1400)));
+    },
+    exit() { clearTimeout(tm); },
+  };
+}
+function viewHsSecret(s) {
+  const g = s.game; let panel;
+  return {
+    build(el) {
+      el.classList.add('hsp');
+      el.innerHTML = `<div class="hsp-head"><i>${HS_EYE}</i>ONLY YOU CAN SEE THIS<span class="spacer"></span><span class="timer t"></span></div><div class="hsp-big" style="font-size:30px">SET YOUR SECRET ANSWER</div><div class="hsp-sub" style="font-size:15px">The question is on the TV. Be honest!</div>`;
+      panel = hsDialPanel(el, g, { lockLabel: 'LOCK IT' });
+      this.el = el;
+    },
+    update(s2) { setTimer(this.el?.querySelector('.timer'), left(s2.game?.ends)); },
+    exit() { panel?.exit(); },
+  };
+}
+function viewHsTalk(s) {
+  const g = s.game;
+  return {
+    build(el) {
+      el.classList.add('hsp');
+      el.innerHTML = `<div class="hsp-head"><i>${HS_EYE}</i>YOU’RE IN THE HOT SEAT<span class="spacer"></span><span class="timer t"></span></div><div class="hsp-big" style="font-size:28px">ANSWER BACK<br><span style="font-size:16px;color:#ffb3d6;font-family:Rubik;font-weight:800">Your only words. They pop on the TV.</span></div>
+        <div class="hsp-reacts">${HS_REACTS.map(([w, c], i) => `<button data-r="${i}" style="--c:${c}">${w}</button>`).join('')}</div>
+        <button class="hsp-peek"><span>HOLD TO PEEK</span><b>${g.mine ?? ''}</b></button><div class="hsp-sub st" style="font-size:15px"></div>`;
+      let at = 0;
+      el.querySelector('.hsp-reacts').onclick = (e) => {
+        const b = e.target.closest('button'); if (!b) return;
+        const now = Date.now(); if (now - at < 650) { buzz(15); return; } at = now;
+        input({ k: 'react', r: +b.dataset.r }); buzz([12, 20, 12]); sound.play('pop');
+        const r = b.getBoundingClientRect(); fx.pop(HS_REACTS[+b.dataset.r][0], r.left + r.width / 2, r.top + r.height / 2, '#fff', 26, 0.8);
+        fx.burst(r.left + r.width / 2, r.top + r.height / 2, { n: 16, colors: [HS_REACTS[+b.dataset.r][1], '#fff'], speed: 500 });
+        const all = el.querySelectorAll('.hsp-reacts button'); all.forEach((x) => x.classList.add('cool')); setTimeout(() => all.forEach((x) => x.classList.remove('cool')), 650);
+      };
+      const pk = el.querySelector('.hsp-peek');
+      const peek = (v) => (e) => { e.preventDefault(); pk.classList.toggle('on', v); if (v) buzz(10); };
+      pk.addEventListener('pointerdown', peek(true)); ['pointerup', 'pointerleave', 'pointercancel'].forEach((k) => pk.addEventListener(k, peek(false)));
+      if (g.sub === 'grill' && this.first !== false) { sound.play('go'); buzz([60, 30, 60]); }
+      this.el = el; this.update(s);
+    },
+    update(s2) {
+      const g2 = s2.game; if (!g2 || !this.el) return;
+      setTimer(this.el.querySelector('.timer'), left(g2.ends));
+      const t = g2.sub === 'grill' ? 'They’re grilling you. Keep your poker face!' : `They’re locking in their guesses · ${g2.lockedN}/${g2.of}`;
+      const st = this.el.querySelector('.st'); if (st.textContent !== t) st.textContent = t;
+      if (g2.auto && !this.autoSaid) { this.autoSaid = true; fx.pop('THE DIAL PICKED FOR YOU!', fx.w / 2, fx.h * 0.3, '#FFE600', 24, 1.6); }
+    },
+  };
+}
+function viewHsWait(s) {
+  const g = s.game;
+  return {
+    build(el) {
+      el.classList.add('center', 'hsp');
+      el.innerHTML = `<div class="hsp-head"><i>${HS_EYE}</i>TURN ${g.turn} OF ${g.turns}</div>${hsSeatArt(g.seat)}<div class="hsp-big" style="font-size:30px">${esc(g.seat.name)} IS ANSWERING<br>IN SECRET</div><div class="hsp-sub">Read the question on the TV.<br>What would they really say?</div><div class="hbox" style="width:100%"></div>`;
+      hsHeckles(el.querySelector('.hbox'));
+    },
+  };
+}
+function viewHsDial(s) {
+  const g = s.game; let panel;
+  return {
+    build(el) {
+      el.classList.add('hsp');
+      el.innerHTML = `<div class="hsp-head"><i>${HS_EYE}</i><span class="hd"></span><span class="spacer"></span><span class="timer t"></span></div><div class="hsp-big tt" style="font-size:28px"></div>`;
+      panel = hsDialPanel(el, g, { lockLabel: 'LOCK IT', live: g.sub === 'guess' });
+      const hb = document.createElement('div'); hb.className = 'hbox'; el.appendChild(hb); hsHeckles(hb);
+      this.el = el; this.sub = ''; this.update(s);
+    },
+    update(s2) {
+      const g2 = s2.game; if (!g2 || !this.el) return;
+      setTimer(this.el.querySelector('.timer'), left(g2.ends));
+      if (g2.sub !== this.sub) {
+        const was = this.sub; this.sub = g2.sub;
+        const grill = g2.sub === 'grill';
+        this.el.querySelector('.hd').textContent = grill ? `GRILL ${g2.seat.name} OUT LOUD` : `${g2.lockedN}/${g2.of} LOCKED IN`;
+        this.el.querySelector('.tt').innerHTML = grill ? `WHAT DID<br>${esc(g2.seat.name)} SAY?` : 'LOCK YOUR GUESS!';
+        this.el.querySelector('.hbox').style.display = grill ? '' : 'none';
+        panel.setLive(!grill, grill ? 'TALK FIRST' : 'LOCK IT');
+        if (!grill && was === 'grill') { buzz([140]); sound.play('beep'); fx.pop('LOCK IT IN!', fx.w / 2, fx.h * 0.25, '#FFE600', 44, 1); panel.lock.animate([{ transform: 'scale(1.15)' }, { transform: 'none' }], { duration: 300, easing: 'cubic-bezier(.2,1.6,.4,1)' }); }
+      }
+      if (g2.sub === 'guess') { const t = `${g2.lockedN}/${g2.of} LOCKED IN`; const hd = this.el.querySelector('.hd'); if (hd.textContent !== t) hd.textContent = t; }
+    },
+    exit() { panel?.exit(); },
+  };
+}
+function viewHsLocked(s) {
+  return {
+    build(el) {
+      el.classList.add('center', 'hsp');
+      el.innerHTML = `<div class="hsp-locked"><i class="pl">${PADLOCK('#FFE600')}</i><div class="hsp-head">YOUR GUESS</div><div class="num">${s.game.mine ?? '?'}</div><div class="hsp-big" style="font-size:28px">LOCKED IN</div><div class="hsp-sub st"></div></div>`;
+      el.querySelector('.num').animate([{ transform: 'scale(2.2)', opacity: 0 }, { transform: 'scale(.92)', opacity: 1, offset: 0.7 }, { transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.2,1.4,.4,1)' });
+      this.el = el; this.update(s);
+    },
+    update(s2) { const g2 = s2.game; if (!g2 || !this.el) return; const t = `${g2.lockedN}/${g2.of} locked · eyes on the TV for the reveal`; const st = this.el.querySelector('.st'); if (st.textContent !== t) st.textContent = t; },
+  };
+}
+function viewHsReveal(s) {
+  const g = s.game, seat = g.role === 'seat';
+  return {
+    build(el) {
+      el.classList.add('center', 'hsp');
+      el.innerHTML = `<div class="hsp-head"><i>${HS_EYE}</i>THE TRUTH IS COMING</div><div class="hsp-drum">DRUMROLL…</div><div class="hsp-sub">${seat ? 'Let’s see how well they know you.' : g.mine != null ? `You said <b style="color:#fff;font-family:Bungee">${g.mine}</b>. Watch the needle!` : 'You didn’t guess this one. Watch the needle!'}</div>`;
+      this.el = el;
+      if (g.result) this.land(g.result, true);
+    },
+    update(s2) { const r = s2.game?.result; if (r && !this.done) this.land(r); },
+    event(m) { if (m.k === 'hsSlam' && !this.done) { const r = S?.game?.result; if (r) this.land(r); else this.pending = m; } },
+    land(r, quiet = false) {
+      if (!this.el || this.done) return; this.done = true;
+      const el = this.el;
+      if (seat) {
+        const vt = { bullseye: 'SOMEONE NAILED IT!', known: 'THE ROOM KNOWS YOU', mystery: 'TOTAL MYSTERY', mixed: 'SO CLOSE', nobody: 'NOBODY GUESSED' }[r.verdict] || '';
+        el.innerHTML = `<div class="hsp-res"><div class="hsp-head">THE TRUTH WAS</div><div class="cmp"><div class="truth"><small>YOUR ANSWER</small><b>${r.answer}</b></div></div><div class="hx" style="color:#FF5FA8;text-shadow:0 0 20px #FF5FA8">${vt}</div><div class="pts${r.pts ? '' : ' zero'}">+<span class="cu">0</span></div><div class="hsp-sub">${r.exact ? `${r.exact} bullseye${r.exact > 1 ? 's' : ''}! You’re an open book.` : 'You score when the room reads you well.'}</div></div>`;
+      } else {
+        const label = r.guess == null ? 'NO GUESS' : r.exact ? 'BULLSEYE!' : r.closest ? 'CLOSEST!' : r.pts ? `OFF BY ${r.off}` : `OFF BY ${r.off}`;
+        const col = r.exact ? '#FFE600' : r.pts ? '#B6FF00' : '#ff8080';
+        el.innerHTML = `<div class="hsp-res"><div class="hx" style="color:${col};text-shadow:0 0 20px ${col}">${label}</div><div class="cmp"><div><small>YOU SAID</small><b>${r.guess ?? '–'}</b></div><div class="truth"><small>THE TRUTH</small><b>${r.answer}</b></div></div><div class="pts${r.pts ? '' : ' zero'}">${r.pts ? '+<span class="cu">0</span>' : 'NO POINTS'}</div><div class="hsp-sub">${r.exact ? 'Dead on. Mind reader!' : r.pts ? 'Close enough to count.' : r.guess == null ? 'Turn the dial next time!' : 'They fooled you this time.'}</div></div>`;
+      }
+      const cu = el.querySelector('.cu'); if (cu) countUp(cu, r.pts, 900);
+      el.firstElementChild.firstElementChild.animate([{ transform: 'scale(2.4)', opacity: 0 }, { transform: 'scale(.92)', opacity: 1, offset: 0.7 }, { transform: 'none' }], { duration: 500, easing: 'cubic-bezier(.2,1.4,.4,1)' });
+      if (quiet) return;
+      const good = seat ? r.pts > 0 : r.pts > 0;
+      if ((!seat && r.exact) || (seat && r.exact)) { flash('#FFE600', 600); fx.confetti(140, ['#FFE600', '#FF5FA8', '#fff', meCol()]); sound.play('fanfare'); buzz([80, 40, 80, 40, 240]); shake(root, 12, 400); }
+      else if (good) { flash('#B6FF00', 350); sound.play('ding'); buzz([40, 30, 80]); fx.fountain(fx.w / 2, fx.h * 0.8, 40); }
+      else { sound.play('nope'); buzz(180); shake(root, 8, 300); }
+    },
+  };
+}
+// Joined mid-game: you can't guess this one, but you can heckle the hot seat from the couch.
+function viewHsFan(s) {
+  const gl = s.gallery;
+  return {
+    build(el) {
+      el.classList.add('center', 'hsp');
+      el.innerHTML = `<div class="hsp-head"><i>${HS_EYE}</i>HOT SEAT · TURN ${gl.turn} OF ${gl.turns}</div>${hsSeatArt(gl.seat)}<div class="hsp-big" style="font-size:28px">${esc(gl.seat.name)} IS IN<br>THE HOT SEAT</div><div class="hsp-sub">You joined mid-game, so you’re in the gallery. Heckle away. It pops on the TV.</div><div class="hbox" style="width:100%"></div>`;
+      hsHeckles(el.querySelector('.hbox'));
+    },
+  };
+}
+
+// ------------------------------------------------------------ BETS (any game that opens a window)
+// A layer over whatever screen is up: two big sides, your chips, a countdown. Tap a side to put a chip
+// on it, tap again for more, tap the other side to switch. It closes itself when the window does.
+let betEl = null, betKey = 0, betTimer = 0;
+function betLayer(s) {
+  const b = s && s.phase === 'play' ? s.bets : null;
+  const on = !!(b && b.can && b.ends > net.now());
+  if (!on) { if (betEl) { const e = betEl; betEl = null; betKey = 0; clearInterval(betTimer); e.classList.add('out'); setTimeout(() => e.remove(), 300); } return; }
+  if (!betEl || betKey !== b.key) {
+    if (betEl) betEl.remove();
+    betKey = b.key;
+    betEl = document.createElement('div'); betEl.className = 'betlayer';
+    const opt = (o) => `<button class="blopt" data-o="${esc(o.id)}" style="--c:${o.color}"><span class="blfaces">${o.faces.slice(0, 4).map((f) => `<span class="av">${avatarSVG(f.avatar, COLORS[f.color % 16])}</span>`).join('')}</span><b>${esc(o.label)}</b><span class="blstake"></span></button>`;
+    betEl.innerHTML = `<div class="blin"><div class="row"><span class="bltitle">PLACE YOUR BETS</span><span class="spacer"></span><span class="timer"></span></div>
+      <div class="blopts${b.options.length > 2 ? ' many' : ''}">${b.options.map(opt).join('')}</div>
+      <div class="blhand"></div><div class="sub blrule">Tap a side to bet a chip. Tap again for more, up to ${b.max}. Winners split the losers’ chips.</div></div>`;
+    document.body.appendChild(betEl);
+    betEl.querySelector('.blopts').onclick = (e) => {
+      const btn = e.target.closest('.blopt'); if (!btn) return;
+      send({ t: 'bet', o: btn.dataset.o });
+      sound.play('chip'); buzz(20);
+      const r = btn.getBoundingClientRect(); fx.burst(r.left + r.width / 2, r.top + r.height / 2, { n: 18, colors: [btn.style.getPropertyValue('--c'), '#FFD400', '#fff'], speed: 520 });
+      btn.animate([{ transform: 'scale(.9)' }, { transform: 'scale(1.05)' }, { transform: 'none' }], { duration: 260 });
+    };
+    betEl.animate([{ transform: 'translateY(100%)' }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.2,1.2,.4,1)' });
+    buzz([30, 40, 30]); sound.play('coin');
+    clearInterval(betTimer);
+    betTimer = setInterval(() => { if (!betEl) return clearInterval(betTimer); const sb = S?.bets; if (!sb || sb.ends <= net.now()) return betLayer(S); setTimer(betEl.querySelector('.timer'), left(sb.ends)); }, 200);
+  }
+  setTimer(betEl.querySelector('.timer'), left(b.ends));
+  for (const btn of betEl.querySelectorAll('.blopt')) {
+    const mine = b.stake && b.stake.o === btn.dataset.o;
+    btn.classList.toggle('on', !!mine);
+    btn.querySelector('.blstake').innerHTML = mine ? `<i class="chips">${'<i></i>'.repeat(b.stake.n)}</i>${b.stake.n} ON IT` : '';
+  }
+  const inHand = b.chips;
+  betEl.querySelector('.blhand').innerHTML = `<span>YOUR CHIPS</span><i class="chips big">${'<i></i>'.repeat(Math.min(8, Math.max(0, inHand)))}</i><b>${inHand}</b>${inHand <= 0 && !b.stake ? '<small>Broke? Tap a side. The house spots you one.</small>' : ''}${b.rollover ? `<small>+${b.rollover} pts rolled into this pot</small>` : ''}`;
+}
+function betEv(m) {
+  if (m.k === 'betres') {
+    if (m.won) { flash('#FFD400', 500); fx.confetti(90, ['#FFD400', '#FF9F1A', '#fff']); fx.pop(m.pts ? `+${m.pts} CALLED IT!` : 'CALLED IT!', fx.w / 2, fx.h * 0.3, '#FFD400', 38, 1.6); sound.play('coin'); setTimeout(() => sound.play('coin'), 150); buzz([40, 30, 40, 30, 120]); }
+    else { fx.pop(`${m.n} CHIP${m.n > 1 ? 'S' : ''} GONE`, fx.w / 2, fx.h * 0.3, '#FF4D4D', 34, 1.4); sound.play('nope'); buzz(140); }
+    return true;
+  }
+  if (m.k === 'betspot') { fx.pop('THE HOUSE SPOTS YOU ONE', fx.w / 2, fx.h * 0.2, '#FFD400', 24, 1.4); sound.play('coin'); return true; }
+  return false;
 }
 
 setInterval(() => cur?.update?.(S), 250);

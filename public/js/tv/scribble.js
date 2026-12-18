@@ -267,7 +267,7 @@ export default function scribble(ctx) {
       if (!el) return;
       const sub = st.sub, f = st.fake;
       const guessing = sub === 'fakeReveal' && f && f.stage === 'guess';
-      const tot = sub === 'choose' ? 12 : sub === 'draw' ? 75 : sub === 'fakeIntro' ? 6 : sub === 'strokes' ? 8 : sub === 'vote' ? 20 : guessing ? 12 : 6;
+      const tot = sub === 'choose' ? (st.dur || 12) : sub === 'draw' ? (st.dur || 75) : sub === 'fakeIntro' ? 6 : sub === 'strokes' ? 8 : sub === 'vote' ? 20 : guessing ? 12 : 6;
       const ends = sub === 'fakeReveal' && !guessing ? 0 : st.ends;
       el.querySelectorAll('.ring').forEach((r) => ctx.setRing(r, ends, tot));
       if (!ends) return;

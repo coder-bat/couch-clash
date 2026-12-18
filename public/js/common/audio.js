@@ -10,6 +10,10 @@ const TRACKS = {
   tug:      { bpm: 132, root: 43, scale: 'phryg', chords: [0, 1, 0, 6], kick: 'x...x...x...x.x.', snare: '....x.......x...', hat: 'xxxxxxxxxxxxxxxx', bass: 'xxx.xxx.xxx.xxx.', arp: [0, 7, 12, 7], arpRate: 4, pad: 0 },
   zoomies:  { bpm: 150, root: 52, scale: 'major', chords: [0, 3, 4, 4], kick: 'x...x...x...x...', snare: '....x.......x.xx', hat: '.x.x.x.x.x.x.x.x', bass: 'x.x.x.x.x.x.x.x.', arp: [0, 4, 7, 11, 12, 7], arpRate: 4, pad: 0 },
   boom:     { bpm: 120, root: 45, scale: 'phryg', chords: [0, 0, 1, 0], kick: 'x.......x..x....', snare: '........x.......', hat: '..x...x...x...x.', bass: 'x.......x..x....', arp: [0, 3, 7, 3], arpRate: 2, pad: 1 },
+  quickdraw: { bpm: 96, root: 45, scale: 'phryg', chords: [0, 0, 6, 5], kick: 'x.....x.x.......', snare: '....x.......x...', hat: '..x...x...x...x.', bass: 'x..x....x..x....', arp: [0, 7, 12, 10, 7, 3], arpRate: 2, pad: 1, pluck: 1 },
+  // FREEZE!: four on the floor disco, played dry (no pads, no reverb) so the cut is dead silence
+  freeze:   { bpm: 112, root: 50, scale: 'dorian', chords: [0, 3, 5, 4], kick: 'x...x...x...x...', snare: '....x.......x...', hat: '..x...x...x...x.', bass: 'x.xxx.x.x.xxx.x.', arp: [0, 7, 12, 7, 4, 7, 9, 7], arpRate: 4, pad: 0, pluck: 1, clap: 1 },
+  hotseat:  { bpm: 92, root: 50, scale: 'dorian', chords: [0, 3, 1, 4], kick: 'x.....x...x.....', snare: '....x.......x...', hat: '..x...x...x.x.x.', bass: 'x..x....x.x.....', arp: [0, 4, 7, 9, 7, 4], arpRate: 2, pad: 1, pluck: 1 },
   score:    { bpm: 118, root: 48, scale: 'major', chords: [0, 5, 3, 4], kick: 'x...x...x...x...', snare: '....x.......x...', hat: 'x.x.x.x.x.x.x.x.', bass: 'x..x..x...x..x..', arp: [0, 4, 7, 12, 7, 4], arpRate: 4, pad: 1 },
 };
 
@@ -99,13 +103,39 @@ class Sound {
       case 'scorebar': this.osc('triangle', NOTE(60 + (opt.n || 0)), t, 0.18, 0.12, null, { verb: 0.3 }); break;
       case 'drumroll': for (let i = 0; i < 24; i++) this.noiseHit(t + i * 0.05, 0.06, 0.1 + i * 0.01, { f: 2500, q: 0.5 }); break;
       case 'stamp': this.osc('sine', 90, t, 0.4, 0.7, null, { slide: 0.5 }); this.noiseHit(t, 0.3, 0.4, { type: 'lowpass', f: 1500 }); break;
+      // Quick Draw: a cork-gun bang, the DRAW bell, a lonesome whistle, desert wind, a misfire boing, bet chips.
+      case 'bang': this.noiseHit(t, 0.5, 0.9, { type: 'lowpass', f: 4200, fEnd: 300, q: 0.6 }); this.osc('sine', 160, t, 0.45, 0.8, null, { slide: 0.25, verb: 0.6 }); this.osc('square', 900, t, 0.06, 0.15, null, { slide: 0.3 }); break;
+      case 'bell': [0, 7, 12].forEach((n, i) => this.osc('triangle', NOTE(81 + n), t + i * 0.012, 1.6, 0.16, null, { verb: 0.8 })); this.osc('sine', NOTE(57), t, 1.2, 0.35, null, { verb: 0.6 }); break;
+      case 'whistle': { const o = this.osc('sine', NOTE(76), t, 1.5, 0.09, null, { attack: 0.08, verb: 0.9 }); o.frequency.setValueAtTime(NOTE(76), t); o.frequency.linearRampToValueAtTime(NOTE(83), t + 0.35); o.frequency.setValueAtTime(NOTE(83), t + 0.7); o.frequency.linearRampToValueAtTime(NOTE(79), t + 1.3); break; }
+      case 'wind': this.noiseHit(t, 2.6, 0.16, { f: 380, fEnd: 900, q: 2.2 }); this.noiseHit(t + 0.8, 2.2, 0.1, { f: 900, fEnd: 420, q: 3 }); break;
+      case 'boing': this.osc('triangle', 220, t, 0.5, 0.22, null, { slide: 3.2 }); this.osc('sine', 660, t + 0.12, 0.4, 0.1, null, { slide: 0.4 }); break;
+      case 'chip': this.osc('square', 2200 + Math.random() * 500, t, 0.03, 0.06); this.osc('triangle', 1300 + Math.random() * 300, t + 0.025, 0.06, 0.08); break;
+      case 'caw': this.osc('sawtooth', 760, t, 0.16, 0.12, null, { slide: 0.55 }); this.osc('sawtooth', 700, t + 0.22, 0.2, 0.12, null, { slide: 0.5, verb: 0.4 }); this.noiseHit(t, 0.16, 0.08, { f: 1800, q: 2 }); break;
+      case 'click': this.osc('square', 1400, t, 0.02, 0.1); this.noiseHit(t, 0.04, 0.2, { type: 'highpass', f: 3000 }); break;
+      case 'notch': this.osc('triangle', 700 + (opt.n || 0) * 45, t, 0.04, 0.1); this.noiseHit(t, 0.02, 0.06, { type: 'highpass', f: 4500 }); break;
+      case 'clunk': this.osc('square', 150, t, 0.14, 0.2, null, { slide: 0.45 }); this.noiseHit(t, 0.09, 0.35, { type: 'lowpass', f: 1800 }); this.osc('sine', 1320, t + 0.09, 0.3, 0.12, null, { verb: 0.4 }); break;
       case 'chat': this.osc('sine', 900 + Math.random() * 300, t, 0.07, 0.06); break;
+      // ---- FREEZE!
+      case 'scratch': this.noiseHit(t, 0.22, 0.6, { f: 3200, fEnd: 260, q: 2.5 }); this.osc('sawtooth', 700, t, 0.2, 0.18, null, { slide: 0.12 }); this.osc('square', 300, t + 0.05, 0.12, 0.1, null, { slide: 0.3 }); break;
+      case 'crash': this.noiseHit(t, 1.4, 0.32, { type: 'highpass', f: 4500 }); this.osc('sine', 110, t, 0.3, 0.5, null, { slide: 0.4 }); break;
+      case 'zap': this.osc('sawtooth', 1400, t, 0.28, 0.16, null, { slide: 0.15 }); this.osc('square', 900, t + 0.03, 0.2, 0.08, null, { slide: 0.25 }); this.noiseHit(t, 0.3, 0.3, { f: 5000, fEnd: 800, q: 1.2 });
+        [0, 4, 7, 11].forEach((n, i) => this.osc('triangle', NOTE(88 + n), t + 0.18 + i * 0.035, 0.5, 0.08, null, { verb: 0.6 })); break;
+      case 'crack': for (let i = 0; i < 5; i++) this.noiseHit(t + i * 0.03 + Math.random() * 0.02, 0.05, 0.25, { type: 'highpass', f: 3000 + Math.random() * 3000 }); this.osc('sine', 1800, t, 0.4, 0.08, null, { slide: 1.5, verb: 0.5 }); break;
+      case 'bee': { const c = this.ctx, o = c.createOscillator(), l = c.createOscillator(), lg = c.createGain(), g = c.createGain();
+        o.type = 'sawtooth'; o.frequency.value = 240; l.frequency.value = 28; lg.gain.value = 35; l.connect(lg); lg.connect(o.frequency);
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.12, t + 0.05); g.gain.setValueAtTime(0.12, t + 0.7); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.95);
+        o.frequency.linearRampToValueAtTime(320, t + 0.5); o.frequency.linearRampToValueAtTime(220, t + 0.95);
+        o.connect(g); g.connect(this.sfx); o.start(t); l.start(t); o.stop(t + 1); l.stop(t + 1); break; }
+      case 'horn': [0, 0.2, 0.36].forEach((d, i) => [466, 470, 587].forEach((f) => this.osc('sawtooth', f, t + d, i === 2 ? 0.55 : 0.14, 0.07, null, { slide: 0.94, attack: 0.01 }))); break;
+      case 'drum': [0, 0.27].forEach((d) => { this.osc('sine', 150, t + d, 0.28, 0.85, null, { slide: 0.28 }); }); this.noiseHit(t + 0.54, 0.16, 0.3, { f: 1800, q: 0.7 }); break;
+      case 'thaw': [0, 3, 7, 12].forEach((n, i) => this.osc('triangle', NOTE(74 + n), t + i * 0.05, 0.3, 0.1, null, { verb: 0.4 })); break;
     }
   }
   // ---- music ----
   setMusic(name) {
     if (!this.ctx) { this.track = name; return; }
     if (this.trackName === name) return;
+    if (this.bus) { const b = this.bus; this.bus = null; b.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05); setTimeout(() => { try { b.disconnect(); } catch {} }, 600); }
     this.trackName = name;
     this.track = name ? TRACKS[name] : null;
     this.step = 0; this.bar = 0;
@@ -121,11 +151,28 @@ class Sound {
       if (this.step % 16 === 0) this.bar++;
     }
   }
+  // FREEZE!: a groove plays on its own bus so it can stop dead mid-bar (every scheduled note dies with
+  // the bus) and restart from beat one at a new tempo. `at` is seconds from now to the first beat.
+  groove(name, { bpm, at = 0 } = {}) {
+    if (!this.ctx || !TRACKS[name]) return;
+    this.cut();
+    const c = this.ctx; this.bus = c.createGain(); this.bus.connect(this.music);
+    this.trackName = name + ':groove'; this.track = { ...TRACKS[name], bpm: bpm || TRACKS[name].bpm };
+    this.step = 0; this.bar = 0; this.nextT = c.currentTime + 0.03 + Math.max(0, Math.min(2, at));
+    if (!this.timer) this.timer = setInterval(() => this.schedule(), 25);
+  }
+  cut() {
+    if (this.bus && this.ctx) { const b = this.bus; b.gain.cancelScheduledValues(0); b.gain.setValueAtTime(0, this.ctx.currentTime); setTimeout(() => { try { b.disconnect(); } catch {} }, 400); }
+    this.bus = null; this.track = null; this.trackName = '(cut)';
+  }
+  // a fake-out: the needle skips and the groove drops out for a moment, then slams back in
+  skip(ms = 420) { if (!this.bus || !this.ctx) return; const g = this.bus.gain, t = this.ctx.currentTime; g.cancelScheduledValues(0); g.setValueAtTime(0, t); g.setValueAtTime(1, t + ms / 1000); }
+  get grooving() { return !!this.bus; }
   deg(tr, d, oct = 0) { const sc = SCALES[tr.scale]; const o = Math.floor(d / 7); return tr.root + sc[((d % 7) + 7) % 7] + 12 * (o + oct); }
   note(tr, step, t, spb) {
-    const s = step % 16, ch = tr.chords[this.bar % tr.chords.length], M = this.music;
+    const s = step % 16, ch = tr.chords[this.bar % tr.chords.length], M = this.bus || this.music, dry = !!this.bus;
     if (tr.kick[s] === 'x') { this.osc('sine', 150, t, 0.28, 0.9, M, { slide: 0.28 }); }
-    if (tr.snare[s] === 'x') { this.noiseHit(t, 0.16, 0.35, { f: 1800, q: 0.7, dest: M }); this.osc('triangle', 190, t, 0.1, 0.2, M, { slide: 0.6 }); }
+    if (tr.snare[s] === 'x') { this.noiseHit(t, 0.16, 0.35, { f: 1800, q: 0.7, dest: M }); this.osc('triangle', 190, t, 0.1, 0.2, M, { slide: 0.6 }); if (tr.clap) { this.noiseHit(t + 0.012, 0.1, 0.25, { f: 1200, q: 1.5, dest: M }); this.noiseHit(t + 0.025, 0.14, 0.2, { f: 2400, q: 1.2, dest: M }); } }
     if (tr.hat[s] === 'x') this.noiseHit(t, 0.04, s % 4 === 2 ? 0.14 : 0.08, { type: 'highpass', f: 7500, dest: M });
     if (tr.bass[s] === 'x') {
       const f = NOTE(this.deg(tr, ch) - 12);
@@ -137,7 +184,7 @@ class Sound {
     if (tr.arp && step % (4 / tr.arpRate) === 0) {
       const i = Math.floor(step / (4 / tr.arpRate)) % tr.arp.length;
       const n = this.deg(tr, ch) + tr.arp[i] + 12;
-      this.osc(tr.pluck ? 'triangle' : 'square', NOTE(n), t, spb * 1.6, tr.pluck ? 0.12 : 0.05, M, { verb: 0.35 });
+      this.osc(tr.pluck ? 'triangle' : 'square', NOTE(n), t, spb * 1.6, tr.pluck ? 0.12 : 0.05, M, { verb: dry ? 0 : 0.35 });
     }
     if (tr.pad && s === 0) {
       [0, 2, 4].forEach((k) => {

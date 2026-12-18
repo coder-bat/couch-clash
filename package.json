@@ -1,7 +1,7 @@
 {
   "name": "couch-clash",
   "version": "2.0.0",
-  "description": "A neon TV + phones party arcade: four games for up to 16 players, no app to install",
+  "description": "A neon TV + phones party arcade: seven games for up to 16 players, no app to install",
   "license": "MIT",
   "private": true,
   "type": "commonjs",

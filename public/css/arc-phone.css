@@ -1,0 +1,82 @@
+/* ------- drop 3: the night's arc on the phone (vote buttons, act marker, powers, remix cards) ------- */
+.arcdeco { display: grid; gap: 8px; width: 100%; justify-items: center; flex: none; }
+.arcpill { display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px 4px 5px; border-radius: 999px; background: #0a0420d9; border: 2px solid color-mix(in srgb, var(--a1) 65%, transparent); box-shadow: 0 0 14px color-mix(in srgb, var(--a1) 30%, transparent); align-self: center; flex: none; }
+.arcpill > i { width: 30px; height: 30px; display: block; flex: none; }
+.arcpill > span { display: flex; flex-direction: column; text-align: left; line-height: 1; }
+.arcpill b { font-family: Bungee; font-size: 14px; color: var(--a1); letter-spacing: .04em; }
+.arcpill small { font: 800 10px Rubik; letter-spacing: .12em; color: #cfc4ff; margin-top: 2px; }
+.arcpill em { width: 36px; height: 36px; display: block; margin: -6px -8px -6px 0; animation: pwob 1.6s ease-in-out infinite; }
+.arcpill em svg, .arcpill i svg { width: 100%; height: 100%; }
+@keyframes pwob { 0%, 100% { transform: rotate(-10deg) } 50% { transform: rotate(8deg) scale(1.08) } }
+.arcpow, .arcrx { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 10px 14px 10px 10px; border-radius: 20px; animation: popIn .5s cubic-bezier(.2,1.6,.4,1) .2s both; flex: none; }
+.arcpow { background: linear-gradient(120deg, color-mix(in srgb, var(--pc) 30%, #0b0620), #0b0620); border: 3px solid var(--pc); box-shadow: 0 0 22px color-mix(in srgb, var(--pc) 45%, transparent); }
+.arcrx { background: linear-gradient(120deg, #ff2e8840, #0b0620); border: 3px solid #ff2e88; box-shadow: 0 0 22px #ff2e8866; }
+.arcpow > i, .arcrx > i { width: 58px; height: 58px; display: block; flex: none; }
+.arcrx > i { animation: spin 2.4s linear infinite; }
+.arcpow > i svg, .arcrx > i svg { width: 100%; height: 100%; }
+.arcpow small, .arcrx small { display: block; font-family: Bungee; font-size: 11px; letter-spacing: .16em; color: #ffe600; }
+.arcpow b, .arcrx b { display: block; font-family: Bungee; font-size: 22px; line-height: 1.05; color: var(--pc, #fff); text-shadow: 0 0 10px var(--pc, #ff2e88); }
+.arcrx b { color: #fff; }
+.arcpow span, .arcrx span { display: block; font: 700 14px/1.25 Rubik; color: #eee8ff; }
+.arcnote { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px 6px 6px; border-radius: 999px; font-family: Bungee; font-size: 16px; color: #0b0620; background: var(--pc); box-shadow: 0 0 20px var(--pc); animation: popIn .5s cubic-bezier(.2,1.6,.4,1) 1.4s both; }
+.arcnote i { width: 30px; height: 30px; display: block; }
+.arcnote i svg { width: 100%; height: 100%; }
+.arcnote.bad { color: #fff; }
+
+/* the vote */
+.scr.votev { gap: 10px; }
+.votev .arcpill { margin-bottom: 2px; }
+.vhead { display: flex; align-items: center; gap: 10px; }
+.vhead .vq { font-family: Bungee; font-size: 22px; color: #fff; flex: 1; }
+.vbtns { flex: 1; display: grid; grid-template-rows: 1fr 1fr; gap: 14px; min-height: 0; }
+.vbtns.one { grid-template-rows: 1fr; }
+.vbtn { position: relative; appearance: none; border: 4px solid var(--c1); border-radius: 26px; padding: 14px 16px; display: flex; align-items: center; gap: 14px; text-align: left; color: #fff; overflow: hidden; background: radial-gradient(circle at 15% 50%, color-mix(in srgb, var(--c1) 40%, transparent), transparent 60%), linear-gradient(135deg, color-mix(in srgb, var(--c1) 30%, #160a3a), #0b0620 75%); box-shadow: 0 8px 0 #0008, 0 0 26px color-mix(in srgb, var(--c1) 40%, transparent); transition: transform .2s cubic-bezier(.2,1.5,.4,1), filter .3s, opacity .3s; min-height: 0; }
+.vbtn:active { transform: translateY(4px) scale(.98); box-shadow: 0 3px 0 #0008; }
+.vic { width: 76px; height: 76px; flex: none; display: grid; place-items: center; border-radius: 22px; background: #0b0620aa; border: 3px solid color-mix(in srgb, var(--c1) 70%, transparent); }
+.vic svg { width: 74%; height: 74%; }
+.vic b { font-family: Bungee; font-size: 36px; color: var(--c1); }
+.vtx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.vtx b { font-family: Bungee; font-size: 30px; line-height: 1; color: #fff; text-shadow: 0 0 12px var(--c1), 0 3px 0 #0b0620; }
+.vtx > span { font: 700 15px/1.2 Rubik; color: #ddd3ff; }
+.vtx em { font-style: normal; display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; font-family: Bungee; font-size: 14px; color: #0b0620; background: linear-gradient(90deg, #ff2e88, #ffe600); padding: 3px 10px 3px 4px; border-radius: 999px; }
+.vtx em i { width: 22px; height: 22px; display: block; animation: spin 2.4s linear infinite; }
+.vtx em i svg { width: 100%; height: 100%; }
+.vcnt { font-family: Bungee; font-size: 44px; color: var(--c1); text-shadow: 0 0 14px var(--c1); min-width: 44px; text-align: center; flex: none; }
+.vmine, .vwin { position: absolute; top: 10px; right: 12px; font-family: Bungee; font-size: 13px; padding: 3px 10px; border-radius: 999px; color: #0b0620; background: #fff; opacity: 0; transform: scale(.4); transition: opacity .2s, transform .25s cubic-bezier(.2,1.6,.4,1); }
+.vwin { top: 50%; left: 50%; right: auto; transform: translate(-50%, -50%) rotate(-10deg) scale(3); font-size: 34px; padding: 6px 20px; border: 5px solid #fff; background: var(--c1); }
+.vbtn.mine { border-color: #fff; box-shadow: 0 8px 0 #0008, 0 0 0 4px var(--c1), 0 0 40px var(--c1); }
+.vbtn.mine .vmine { opacity: 1; transform: none; }
+.votev[data-step="wait"] .vbtn { filter: saturate(.6) brightness(.7); }
+.votev[data-step="wait"] .vcnt { opacity: 0; }
+.votev[data-step="reveal"] .vbtn { pointer-events: none; }
+.vbtn.win { transform: scale(1.03); filter: none; }
+.vbtn.win .vwin { opacity: 1; transform: translate(-50%, -50%) rotate(-10deg); }
+.vbtn.win .vmine { opacity: 0; }
+.vbtn.lose { filter: grayscale(.9) brightness(.4); transform: scale(.94); }
+.vdrum { display: none; }
+.votev[data-step="reveal"]:not(.shown) .vbtns { display: none; }
+.votev[data-step="reveal"]:not(.shown) .vdrum { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; }
+.vdrum i { width: 120px; height: 120px; border-radius: 50%; border: 10px solid #ffe600; border-top-color: #ff2e88; border-bottom-color: #00e5ff; animation: spin .5s linear infinite; box-shadow: 0 0 40px #ffe60066; }
+.vdrum b { font-family: Bungee; font-size: 34px; color: #ffe600; text-shadow: 0 0 16px #ffe600; animation: shake .25s infinite; }
+.vdrum span { font: 700 16px Rubik; color: #cfc4ff; }
+/* new act: a phone-size act card while the TV plays its big one */
+.vsplash { display: none; }
+.votev.actcard .vsplash { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px; padding: 14px 14px 16px; border-radius: 26px; background: linear-gradient(160deg, color-mix(in srgb, var(--a1) 30%, #1d0d45), #0b0620); border: 4px solid var(--a1); box-shadow: 0 0 30px color-mix(in srgb, var(--a1) 45%, transparent); animation: popIn .6s cubic-bezier(.2,1.6,.4,1) both; flex: none; }
+.votev.actcard .vbtns { opacity: .35; }
+.vsplash i { width: 84px; height: 84px; display: block; animation: bob 1.6s ease-in-out infinite; }
+.vsplash i svg { width: 100%; height: 100%; }
+.vsplash small { font-family: Bungee; font-size: 14px; letter-spacing: .3em; color: var(--a2); }
+.vsplash b { font-family: Bungee; font-size: 38px; line-height: 1; color: #fff; text-shadow: 0 0 14px var(--a1), 0 0 34px var(--a1); }
+.vsplash span { font: 800 16px/1.25 Rubik; color: #f1eaff; margin-top: 4px; }
+.votev.actcard .arcpill { display: none; }
+/* host tools sit small under the vote */
+.vhost { display: grid; gap: 8px; flex: none; }
+.vhost .row { display: flex; gap: 8px; }
+.vhost .btn.sm { font-size: 15px; padding: 10px 12px; }
+.vhost .vlist { max-height: 38vh; overflow-y: auto; }
+/* scribble ONE CRAYON remix */
+.crayon { display: flex; align-items: center; gap: 10px; justify-content: center; font-family: Bungee; font-size: 14px; color: #fff; padding: 8px 12px; border-radius: 14px; border: 2px dashed #ff2e88; background: #ff2e8822; }
+.crayon i { width: 54px; height: 16px; border-radius: 3px 10px 10px 3px; background: linear-gradient(90deg, #111 0 78%, #f4efe0 78% 84%, #111 84%); box-shadow: 0 0 0 2px #fff; }
+/* Tug Wars POWER SURGE remix: the phone frame crackles while your team's taps count triple */
+body.arcsurge::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 30; border: 8px solid #ffe600; border-radius: 18px; box-shadow: inset 0 0 50px #ffe600, 0 0 40px #ffe600; animation: surgeFlick .16s steps(2) infinite; }
+@keyframes surgeFlick { 50% { border-color: #fff; box-shadow: inset 0 0 90px #ffe600 } }

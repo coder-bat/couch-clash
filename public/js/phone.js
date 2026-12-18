@@ -1536,7 +1536,7 @@ function viewFreezeCrew(s) {
         if (tb && !g.tempted && !this.sent) {
           this.sent = tb.dataset.id; input({ k: 'tempt', to: tb.dataset.id }); buzz([20, 30, 60]); sound.play('pop');
           const r = tb.getBoundingClientRect(); fx.burst(r.left + r.width / 2, r.top + r.height / 2, { n: 30, colors: [FZ_PINK, '#FFE600', FZ_ICE], speed: 600 });
-          fx.pop('SENT!', r.left + r.width / 2, r.top, FZ_PINK, 30, 1);
+          fx.pop('SENT!', r.left + r.width / 2, r.top + r.height * 0.55, FZ_PINK, 30, 1);
           el.querySelectorAll('.fz-target').forEach((b) => b.classList.toggle('picked', b === tb));
           el.querySelector('.fz-body').classList.add('sent');
         }

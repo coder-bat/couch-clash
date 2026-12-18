@@ -26,6 +26,21 @@ const MAX_PLAYERS = 16;
 const BOUNTY = 150; // what the night's leader loses to whoever beats them in a game
 const HEAD_START = 100; // on a rematch, everyone but last night's champ starts with this
 const NUM_AVATARS = 16;
+const COURT_SECS = 20; // room court: how long the vote stays open
+const COURT_REVEAL_SECS = 7.5; // drumroll, gavel, bonus
+const COURT_BONUS = 50;
+const COURT_MIN = 3; // a game needs at least this many players for a court session
+// One funny question per game, picked for the game just played. Kind-funny: every verdict is a little trophy.
+const COURT_QS = {
+  scribble: [{ q: 'BEST DRAWING?', title: 'MASTERPIECE' }, { q: 'WORST DRAWING?', title: 'BEAUTIFULLY TERRIBLE' }, { q: 'WHO GUESSED THE WEIRDEST STUFF?', title: 'WILDEST GUESSER' }, { q: 'SECRET ART SCHOOL GRADUATE?', title: 'TOP OF THE CLASS' }],
+  tug: [{ q: 'WHO PULLED HARDEST?', title: 'BICEPS OF STEEL' }, { q: 'WHO WAS ALL TALK?', title: 'ALL TALK' }, { q: 'WHO WOULD YOU WANT ON A REAL ROPE?', title: 'FIRST PICK FOREVER' }, { q: 'LOUDEST TRASH TALKER?', title: 'MOUTH OF THE COUCH' }],
+  boom: [{ q: 'WHO\'S A MENACE?', title: 'CERTIFIED MENACE' }, { q: 'WHO CHOKED HARDEST?', title: 'CHOKED IT' }, { q: 'COOLEST UNDER PRESSURE?', title: 'ICE IN THE VEINS' }, { q: 'WHO SHOULD NEVER HOLD A REAL BOMB?', title: 'BUTTERFINGERS' }],
+  zoomies: [{ q: 'GOODEST DOG?', title: 'GOODEST DOG' }, { q: 'WHO CHOKED HARDEST?', title: 'CHOKED IT' }, { q: 'WHO CHASED THE SQUIRREL?', title: 'SQUIRREL BRAIN' }, { q: 'ZOOMIEST ZOOMER?', title: 'MAXIMUM ZOOMIES' }],
+};
+// House words: the room's own secret words (Scribble) and bomb categories (Tick Tick Boom), added in the lobby.
+const HOUSE = { word: { key: 'words', len: 24 }, cat: { key: 'cats', len: 28 } };
+const HOUSE_MAX = 40; // per list, for the whole room
+const HOUSE_PER_PLAYER = 5; // per list, per player
 const PUB = path.join(__dirname, 'public');
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.ico': 'image/x-icon' };
@@ -40,6 +55,8 @@ function lanAddresses() {
 }
 function makeCode() { const L = 'BCDFGHJKLMNPQRSTVWXZ'; let s = ''; for (let i = 0; i < 4; i++) s += L[(Math.random() * L.length) | 0]; return s; }
 function cleanName(s) { return String(s || '').replace(/[^\p{L}\p{N} '!?.\-_]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 12).toUpperCase(); }
+// Like cleanName, but keeps the case and allows a longer phrase ("things in Dave's car").
+function cleanHouse(s, len) { return String(typeof s === 'string' ? s : '').slice(0, 200).replace(/[’‘]/g, "'").replace(/[^\p{L}\p{N} '!?.\-_&,]/gu, '').replace(/\s+/g, ' ').trim().slice(0, len).trim(); }
 
 class Room {
   constructor() {
@@ -55,10 +72,14 @@ class Room {
     this.dirty = true;
     this.lastSent = new Map();
     this.bots = [];
-    this.botShared = { autoHost: DEMO };
+    this.botShared = { autoHost: DEMO, houseWords: DEMO }; // bots only add house words in demo mode
     this.seq = 0;
     this.night = 1; // rematches keep counting nights; series wins live on each player
     this.lastChamp = null;
+    // Part D: the room's house words live for the whole session, across nights. Parts A and B read these lists.
+    this.house = { words: [], cats: [] };
+    this.court = null; // { votes: Map(voterId -> targetId) } while a court phase is on
+    this.courtUsed = new Set(); // court questions asked tonight
     this.lastTick = Date.now();
     setInterval(() => this.tick(), 50);
     setInterval(() => this.sendAll({ t: 'time', now: Date.now() }), 5000);
@@ -96,6 +117,8 @@ class Room {
     if (m.t === 'profile') return this.profile(p, m);
     if (m.t === 'host') return this.hostAction(p, m);
     if (m.t === 'emote') return this.emote(p, m);
+    if (m.t === 'house') return this.houseAdd(p, m);
+    if (m.t === 'court') return this.courtVote(p, m);
     if (m.t === 'in' && this.game && this.phase === 'play' && this.game.has(p.id)) this.game.input(p, m);
   }
   // Reactions: a bubble pops over the player's critter on the TV. Open in every phase, so whoever
@@ -175,12 +198,14 @@ class Room {
         else if (a === 'next') { const g = GAME_ORDER.find((x) => !this.played.includes(x)); if (g) this.startIntro(g); else this.toFinal(); }
         break;
       case 'intro': if (a === 'next' || a === 'skip') this.startGame(); break;
-      case 'results': if (a === 'next') this.toScoreboard(); break;
+      case 'results': if (a === 'next') this.afterResults(); break;
+      case 'court': if (a === 'next' || a === 'skip') { if (this.phaseData.step === 'vote') this.courtReveal(); else this.toScoreboard(); } break;
       case 'scoreboard': if (a === 'next') this.afterBoard(); break;
       case 'final': if (a === 'again' || a === 'next') this.rematch(); break;
     }
   }
   setPhase(phase, secs = 0, data = {}) {
+    if (phase !== 'court') this.court = null;
     this.phase = phase; this.phaseEnds = secs ? Date.now() + secs * 1000 : 0; this.phaseData = data; this.dirty = true;
     this.sendTv({ t: 'ev', k: 'phase', phase });
   }
@@ -209,7 +234,7 @@ class Room {
     const bounty = this.claimBounty(crowned, rows);
     const gid = this.gameId;
     this.game = null;
-    this.setPhase('results', 11, { game: gid, rows, prev, bounty, ...extra });
+    this.setPhase('results', 11, { game: gid, rows, prev, bounty, court: rows.length >= COURT_MIN && !!COURT_QS[gid], ...extra });
   }
   // The crown sits on the night's outright leader. Anyone who wins a game the crown holder played in
   // steals a bounty off them, so the leader always has a target on their back.
@@ -230,7 +255,84 @@ class Room {
     from.score -= pts; to.score += pts;
     return { from: from.id, to: to.id, pts };
   }
-  toScoreboard() { this.setPhase('scoreboard', 16, { prev: this.phaseData.prev || {}, game: this.phaseData.game, board: this.board(), crown: this.crownId(), grudge: this.grudge(), bounty: this.phaseData.bounty || null }); }
+  // Court runs between results and the scoreboard, so the scoreboard's prev (taken before the game) counts the court bonus as part of the gain.
+  toScoreboard() { const v = this.phase === 'court' ? this.phaseData.verdict : null; this.court = null; this.setPhase('scoreboard', 16, { prev: this.phaseData.prev || {}, game: this.phaseData.game, board: this.board(), crown: this.crownId(), grudge: this.grudge(), bounty: this.phaseData.bounty || null, court: v && v.ids.length ? { ids: v.ids, pts: v.pts } : null }); }
+  afterResults() {
+    const d = this.phaseData;
+    const cands = (d.rows || []).map((r) => r.id).filter((id) => this.players.has(id));
+    if (!d.court || cands.length < COURT_MIN) return this.toScoreboard();
+    this.courtStart(d, cands);
+  }
+  // ---------- room court ----------
+  // Everyone votes on their phone for someone who played the game just gone. Votes are secret; the TV only
+  // shows who has voted. The verdict gets a small bonus that lands before the scoreboard.
+  courtStart(d, cands) {
+    const pool = COURT_QS[d.game] || [];
+    let fresh = pool.filter((q) => !this.courtUsed.has(d.game + q.q));
+    if (!fresh.length) { for (const q of pool) this.courtUsed.delete(d.game + q.q); fresh = pool; }
+    const q = fresh[(Math.random() * fresh.length) | 0];
+    this.courtUsed.add(d.game + q.q);
+    this.court = { votes: new Map() };
+    this.setPhase('court', COURT_SECS, { game: d.game, prev: d.prev || {}, bounty: d.bounty || null, q: q.q, title: q.title, cands, voted: [], step: 'vote', bonus: COURT_BONUS, total: COURT_SECS });
+    this.sendAll({ t: 'ev', k: 'court', step: 'vote' });
+  }
+  courtVoters() { // connected players who have someone (other than themselves) to vote for
+    const c = this.phaseData.cands || [];
+    return this.roster().filter((p) => c.some((id) => id !== p.id));
+  }
+  courtVote(p, m) {
+    if (this.phase !== 'court' || this.phaseData.step !== 'vote' || !this.court || !p.connected) return;
+    if (this.court.votes.has(p.id)) return;
+    const to = typeof m.id === 'string' ? m.id : '';
+    if (!to || to === p.id || !(this.phaseData.cands || []).includes(to)) return;
+    this.court.votes.set(p.id, to);
+    this.phaseData.voted = [...this.court.votes.keys()];
+    this.dirty = true;
+    this.sendTv({ t: 'ev', k: 'voted', id: p.id });
+    this.courtCheck();
+  }
+  courtCheck() {
+    if (this.phase !== 'court' || this.phaseData.step !== 'vote' || !this.court) return;
+    const voters = this.courtVoters();
+    if (voters.length && voters.every((p) => this.court.votes.has(p.id))) this.courtReveal();
+  }
+  courtReveal() {
+    if (this.phase !== 'court' || this.phaseData.step !== 'vote') return;
+    const votes = {};
+    for (const [voter, to] of (this.court ? this.court.votes : new Map())) if (this.players.has(voter) && this.players.has(to)) votes[to] = (votes[to] || 0) + 1;
+    const top = Math.max(0, ...Object.values(votes));
+    const ids = top > 0 ? Object.keys(votes).filter((id) => votes[id] === top) : [];
+    for (const id of ids) { const p = this.players.get(id); if (p) p.score += COURT_BONUS; }
+    const verdict = { ids, pts: ids.length ? COURT_BONUS : 0, top, votes, hung: !ids.length || ids.length > 3, none: !ids.length, n: this.court ? this.court.votes.size : 0 };
+    this.phaseData = { ...this.phaseData, step: 'reveal', verdict };
+    this.phaseEnds = Date.now() + COURT_REVEAL_SECS * 1000;
+    this.dirty = true;
+    this.sendAll({ t: 'ev', k: 'court', step: 'reveal' });
+    for (const id of ids) this.sendPhone(id, { t: 'ev', k: 'verdict', pts: COURT_BONUS, title: this.phaseData.title });
+  }
+  // ---------- house words ----------
+  houseAdd(p, m) {
+    const kind = m.kind === 'cat' ? 'cat' : m.kind === 'word' ? 'word' : null;
+    if (!kind) return;
+    const reply = (ok, why) => this.sendPhone(p.id, { t: 'ev', k: 'house', ok, why: why || '', kind, mine: (p.house || {})[kind] || 0, max: HOUSE_PER_PLAYER });
+    if (this.phase !== 'lobby' && this.phase !== 'select') return reply(false, 'closed');
+    const now = Date.now();
+    if (now - (p.lastHouse || 0) < 1200) return reply(false, 'slow');
+    p.lastHouse = now;
+    const { key, len } = HOUSE[kind];
+    let text = cleanHouse(m.text, len);
+    if (kind === 'word') text = text.toLowerCase();
+    if (text.replace(/[^\p{L}\p{N}]/gu, '').length < 2) return reply(false, 'short');
+    p.house = p.house || { word: 0, cat: 0 };
+    if (p.house[kind] >= HOUSE_PER_PLAYER) return reply(false, 'mine');
+    const list = this.house[key];
+    if (list.length >= HOUSE_MAX) return reply(false, 'full');
+    if (list.some((w) => w.toLowerCase() === text.toLowerCase())) return reply(false, 'dupe');
+    list.push(text); p.house[kind]++;
+    this.dirty = true;
+    reply(true);
+    this.sendTv({ t: 'ev', k: 'house', kind, id: p.id, n: this.house.words.length + this.house.cats.length });
+  }
   // Two people at the top within a whisker of each other: the TV calls it out.
   grudge() {
     const b = this.board().filter((r) => (this.players.get(r.id) || {}).connected);
@@ -253,6 +355,7 @@ class Room {
     this.night++;
     for (const q of this.players.values()) q.score = q.id === this.lastChamp ? 0 : HEAD_START;
     this.played = [];
+    this.courtUsed.clear();
     this.setPhase('lobby');
   }
   board() { return [...this.players.values()].sort((a, b) => b.score - a.score || a.joinedAt - b.joinedAt).map((p) => ({ id: p.id, score: p.score })); }
@@ -293,7 +396,7 @@ class Room {
       .map((p) => ({ id: p.id, name: p.name, avatar: p.avatar, color: p.color, score: p.score, on: p.connected, host: !!p.host, bot: !!p.bot, series: p.series || 0, crown: p.id === this._crown }));
   }
   tvSnap() {
-    return { t: 'state', s: { code: this.code, join: this.join, night: this.night, champ: this.lastChamp, headStart: HEAD_START, bounty: BOUNTY, phase: this.phase, ends: this.phaseEnds, data: this.phaseData, players: this.playersOut(), gameId: this.gameId, played: this.played, game: this.phase === 'play' && this.game ? this.game.tvState() : null } };
+    return { t: 'state', s: { code: this.code, join: this.join, night: this.night, champ: this.lastChamp, headStart: HEAD_START, bounty: BOUNTY, phase: this.phase, ends: this.phaseEnds, data: this.phaseData, players: this.playersOut(), gameId: this.gameId, played: this.played, house: { words: this.house.words.length, cats: this.house.cats.length }, game: this.phase === 'play' && this.game ? this.game.tvState() : null } };
   }
   phoneSnap(p) {
     const inGame = !!(this.game && this.phase === 'play' && this.game.has(p.id));
@@ -303,6 +406,20 @@ class Room {
     if (this.phase === 'results' && this.phaseData.bounty) { const bt = this.phaseData.bounty; data.bounty = { pts: bt.pts, mine: bt.to === p.id ? 1 : bt.from === p.id ? -1 : 0, from: (this.players.get(bt.from) || {}).name, to: (this.players.get(bt.to) || {}).name }; }
     if (this.phase === 'scoreboard' || this.phase === 'final') { const b = this.phaseData.board || this.board(); data.rank = b.findIndex((r) => r.id === p.id) + 1; data.of = b.length; data.leader = b[0] ? (this.players.get(b[0].id) || {}).name : ''; }
     if (this.phase === 'final') { data.headStart = HEAD_START; data.night = this.night; data.series = p.series || 0; data.champ = this.phaseData.champ === p.id; }
+    if (this.phase === 'results') data.court = !!this.phaseData.court;
+    if (this.phase === 'court') {
+      const d = this.phaseData, v = d.verdict;
+      const mineV = this.court ? this.court.votes.get(p.id) : null;
+      const face = (id) => { const q = this.players.get(id); return q ? { id: q.id, name: q.name, avatar: q.avatar, color: q.color } : null; };
+      data.court = {
+        q: d.q, title: d.title, step: d.step, game: d.game, bonus: d.bonus,
+        cands: (d.cands || []).filter((id) => id !== p.id).map(face).filter(Boolean),
+        voted: mineV || null, votedN: (d.voted || []).length, of: this.courtVoters().length,
+        verdict: v ? { mine: v.ids.includes(p.id), who: v.ids.map(face).filter(Boolean), pts: v.pts, hung: v.hung, none: v.none, myVotes: v.votes[p.id] || 0 } : null,
+      };
+    }
+    if (this.phase === 'scoreboard' && this.phaseData.court) data.courtWin = this.phaseData.court.ids.includes(p.id) ? this.phaseData.court.pts : 0;
+    if (this.phase === 'lobby' || this.phase === 'select') data.house = { word: (p.house || {}).word || 0, cat: (p.house || {}).cat || 0, max: HOUSE_PER_PLAYER, words: this.house.words.length, cats: this.house.cats.length, cap: HOUSE_MAX };
     const crown = this._crown ? this.players.get(this._crown) : null;
     data.crown = crown ? { me: crown.id === p.id, name: crown.name, bounty: Math.min(BOUNTY, crown.score) } : null;
     return {
@@ -331,11 +448,12 @@ class Room {
     this.lastTick = now;
     if (this.phaseEnds && now >= this.phaseEnds) {
       if (this.phase === 'intro') this.startGame();
-      else if (this.phase === 'results') this.toScoreboard();
+      else if (this.phase === 'results') this.afterResults();
+      else if (this.phase === 'court') { if (this.phaseData.step === 'vote') this.courtReveal(); else this.toScoreboard(); }
       else if (this.phase === 'scoreboard') { this.phaseEnds = 0; this.dirty = true; }
     }
     if (this.game && this.phase === 'play') { try { this.game.tick(dt); } catch (e) { console.error('game tick error', e); } }
-    if (now - (this._hostCheck || 0) > 1000) { this._hostCheck = now; this.ensureHost(); }
+    if (now - (this._hostCheck || 0) > 1000) { this._hostCheck = now; this.ensureHost(); this.courtCheck(); }
     if (this.dirty) { this.dirty = false; this.flush(); }
   }
 }

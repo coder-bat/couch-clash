@@ -57,7 +57,7 @@ export class ZoomiesScene {
   }
   frame(d) {
     this.prev = this.cur; this.tPrev = this.tCur; this.cur = d; this.tCur = this.o.perf();
-    this.hist.push({ t: this.tCur, d }); while (this.hist.length > 2 && this.hist[0].t < this.tCur - 6000) this.hist.shift();
+    this.hist.push({ t: this.tCur, d }); while (!this.replay && this.hist.length > 2 && this.hist[0].t < this.tCur - 8000) this.hist.shift();
   }
   // where every dog is at local time vt (default now): [{id, i, x, air, stun, v, chase, zoom, mud, bones}]
   dogs(vt) {
@@ -130,7 +130,7 @@ export class ZoomiesScene {
       for (let j = 0; j < (m.place === 1 ? 90 : 26); j++) this.parts.push({ wx: (this.st.len || 1000) + 6, s, h: 40, vx: 20 + Math.random() * 90, vh: 80 + Math.random() * 300, g: 240, life: 1.4 + Math.random(), t: 0, size: 6 + Math.random() * 8, col: cols[(Math.random() * cols.length) | 0], conf: 1, rot: Math.random() * 6 });
       if (m.place === 1) { this.call(`${(p && p.name) || ''} WINS!`, col, 120); this.flash = 0.5; this.shake = 18; this.firstFin = m.time; this.firstId = m.id; }
       // neck and neck for the win: play the last moment back in slow motion
-      if (m.place === 2 && this.firstFin != null && m.time - this.firstFin <= 0.31 && !this.replay && this.hist.length > 10) {
+      if (m.place === 2 && m.photo && this.firstFin != null && !this.replay && this.hist.length > 10) {
         const t2 = this.o.perf();
         this.replay = { start: t2 + 700, from: t2 - 1500, to: t2 + 300, rate: 0.3, ids: [this.firstId, m.id] };
       }
@@ -186,7 +186,7 @@ export class ZoomiesScene {
       this.drawSquirrelMoment(x, dogs);
     }
     this.drawCalls(x, dt, g);
-    if (g.sub === 'raceEnd' && g.results && !replaying) this.drawPodium(x, g, dt);
+    if (g.sub === 'raceEnd' && g.results && !this.replay) this.drawPodium(x, g, dt);
     if (this.flash > 0) { x.fillStyle = `rgba(255,255,255,${this.flash * 0.5})`; x.fillRect(0, 0, W, H); this.flash = Math.max(0, this.flash - dt * 1.6); }
     // vignette
     const v = x.createRadialGradient(VX, 560, 500, VX, 560, 1150); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.55)');

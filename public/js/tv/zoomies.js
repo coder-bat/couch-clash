@@ -6,6 +6,13 @@ import { ZoomiesScene } from './zoomies-scene.js';
 const W = 1920, H = 1080;
 export default function zoomies(ctx) {
   let el, x, scene, st = {}, lastSub = '', lastJumpSnd = 0;
+  // drumroll as the podium steps rise, then fanfare; holds off while a photo-finish replay plays
+  function podiumSound() {
+    if (lastSub !== 'raceEnd') return;
+    if (scene.replay) { setTimeout(podiumSound, 150); return; }
+    ctx.sound.play('drumroll');
+    setTimeout(() => { if (lastSub === 'raceEnd') { ctx.sound.play('fanfare'); ctx.sound.play('cheer'); } }, 2000);
+  }
   function hud(s) {
     st = s.game || {};
     scene.setState(st);
@@ -13,7 +20,7 @@ export default function zoomies(ctx) {
       lastSub = st.sub;
       if (st.sub === 'ready') { ctx.sound.play('whoosh'); ctx.sound.play('bark'); }
       // the podium is drawn by the scene; this times the sound to the steps rising
-      if (st.sub === 'raceEnd') { ctx.sound.play('drumroll'); setTimeout(() => { if (lastSub === 'raceEnd') { ctx.sound.play('fanfare'); ctx.sound.play('cheer'); } }, 2000); }
+      if (st.sub === 'raceEnd') podiumSound();
     }
   }
   return {

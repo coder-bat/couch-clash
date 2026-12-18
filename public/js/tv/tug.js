@@ -2,12 +2,17 @@
 import { avatarImage, COLORS } from '../common/avatars.js';
 import { THEMES } from './shell.js';
 import { CREST, drawCrown } from '../common/crown.js';
+import { MOLE_SVG, SHADES_SVG } from '../common/mole.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 const W = 1920, H = 1080, CX = 960, RY = 640, SPAN = 560;
 export default function tug(ctx) {
   let el, cv, x, dr, dkey = '', st = {}, p = 0, pT = 0, v = 0, rate = [0, 0], t = 0, lastSec = -1, lastSub = '', embers = [];
+  let hunt = null, hkey = '', timers = [], cl = [0, 0], cT = [0, 0], fkey = '', lastHeart = -1;
+  const later = (ms, fn) => timers.push(setTimeout(fn, Math.max(0, ms)));
+  // screen position of an element in the 1920x1080 stage (for particles)
+  const stagePos = (node) => { const a = document.querySelector('#app').getBoundingClientRect(), k = 1920 / a.width, r = node.getBoundingClientRect(); return [(r.left + r.width / 2 - a.left) * k, (r.top + r.height / 2 - a.top) * k]; };
   const lerp = (a, b, k) => a + (b - a) * k;
   // ---- schoolyard draft: captains pick live, cards fly across, the pool begs
   const dcard = (id, cls = '', style = '') => { const pl = ctx.P(id); if (!pl) return ''; return `<div class="dc ${cls}" data-id="${esc(id)}" style="--c:${ctx.col(pl)};${style}"><div class="av">${ctx.av(pl)}</div><b>${esc(pl.name)}</b>${pl.crown ? '<i class="dcrown"></i>' : ''}</div>`; };
@@ -62,17 +67,146 @@ export default function tug(ctx) {
     setTimeout(() => b.remove(), 1200);
     ctx.sound.play('pop', { pitch: (Math.random() * 6) | 0 });
   }
+  // ---- the Mole: an intro card after the draft, a vote overlay after the match, then the reveal
+  function moleIntro() {
+    const c = document.createElement('div'); c.className = 'moleintro';
+    c.innerHTML = `<div class="mi-art">${MOLE_SVG('#FFE600')}</div><h1>THERE’S A MOLE<br>ON EACH TEAM</h1><p>One player per team is secretly pulling for the other side.<br>Check your phone. Then watch your teammates.</p>`;
+    later(800, () => { el.appendChild(c); ctx.sound.play('creak'); ctx.sound.play('drumroll'); later(600, () => { ctx.sound.play('stamp'); ctx.fx.shake(10, 0.3); }); });
+    later(3600, () => { c.classList.add('out'); later(600, () => c.remove()); });
+  }
+  const mcard = (id, t) => { const pl = ctx.P(id); if (!pl) return ''; return `<div class="mhc" data-id="${esc(id)}" style="--c:${ctx.col(pl)}"><div class="av">${ctx.av(pl)}<i class="shades">${SHADES_SVG}</i></div><b>${esc(pl.name)}</b><span class="cnt"></span><i class="vstamp">VOTED</i></div>`; };
+  function huntOverlay(g) {
+    const on = g.sub === 'moleVote' || g.sub === 'moleReveal';
+    el.classList.toggle('hunting', on);
+    if (!on) { if (hunt) { hunt.remove(); hunt = null; hkey = ''; } return; }
+    if (!hunt) {
+      hunt = document.createElement('div'); hunt.className = 'mhunt';
+      hunt.innerHTML = `<div class="mh-head"><h1>WHO’S THE MOLE?</h1><p>Point fingers. Argue. Then vote on your phone for the mole on <b>your</b> team.</p></div>
+        <div class="mh-mid"><div class="mh-spot"></div><i class="mh-mole">${MOLE_SVG('#FFE600')}</i><div class="mh-qs"><span>?</span><span>?</span><span>?</span></div>${ctx.ringHTML()}</div>
+        ${[0, 1].map((t) => `<div class="mhside s${t}" style="--tc:${g.teams[t].color}"><div class="crest">${CREST[t](g.teams[t].color)}</div><h2>${g.teams[t].name}</h2>
+          <div class="mh-prog"><i></i><b></b></div><div class="mh-cards">${g.members[t].map((id) => mcard(id, t)).join('')}</div><div class="mh-verdict"></div></div>`).join('')}`;
+      el.appendChild(hunt);
+      ctx.sound.play('whoosh'); ctx.sound.play('drumroll');
+    }
+    if (g.sub === 'moleVote') {
+      const voted = new Set(g.voted || []);
+      const k = [...voted].sort().join('|') + JSON.stringify(ctx.S.players.map((q) => q.on));
+      if (k !== hkey) {
+        hkey = k;
+        for (const t of [0, 1]) {
+          const side = hunt.querySelector('.s' + t);
+          side.querySelectorAll('.mhc').forEach((c) => c.classList.toggle('voted', voted.has(c.dataset.id)));
+          const live = g.members[t].filter((id) => ctx.P(id)?.on);
+          const n = live.filter((id) => voted.has(id)).length;
+          side.querySelector('.mh-prog i').style.width = (live.length ? (n / live.length) * 100 : 0) + '%';
+          side.querySelector('.mh-prog b').textContent = `${n} / ${live.length} VOTED`;
+          side.classList.toggle('alldone', live.length > 0 && n === live.length);
+        }
+      }
+    }
+  }
+  function voted(m) {
+    const c = hunt?.querySelector(`.mhc[data-id="${CSS.escape(m.id)}"]`); if (!c) return;
+    c.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.18) rotate(-4deg)' }, { transform: 'none' }], { duration: 380, easing: 'ease-out' });
+    if (m.first) { ctx.sound.play('pop', { pitch: (Math.random() * 6) | 0 }); const [px, py] = stagePos(c); ctx.fx.burst(px, py, { n: 18, colors: [st.teams?.[m.team]?.color || '#fff', '#fff'], speed: 420 }); }
+    else { // a change of heart: the suspense goes up
+      c.querySelector('.chg')?.remove();
+      const b = document.createElement('div'); b.className = 'chg'; b.textContent = 'CHANGED THEIR MIND!'; c.appendChild(b); later(1300, () => b.remove());
+      ctx.sound.play('nope');
+    }
+  }
+  // Drumroll, the vote counts tick in, the most-voted gets a spotlight, then the real mole's shades drop.
+  function reveal(g) {
+    if (!hunt || !g.reveal) return;
+    hunt.classList.add('revealing');
+    const h1 = hunt.querySelector('.mh-head h1'), hp = hunt.querySelector('.mh-head p');
+    h1.textContent = 'THE MOLES ARE…'; hp.textContent = 'Most votes on your own team gets unmasked. Did you catch yours?';
+    const start = (g.ends || ctx.now()) - (g.revealDur || 7) * 1000, off = ctx.now() - start;
+    ctx.sound.play('drumroll');
+    for (const t of [0, 1]) {
+      const r = g.reveal[t], side = hunt.querySelector('.s' + t);
+      const cards = [...side.querySelectorAll('.mhc')];
+      cards.forEach((c, i) => later(500 + i * 170 + t * 90 - off, () => {
+        const n = r.counts[c.dataset.id] || 0, cnt = c.querySelector('.cnt');
+        cnt.textContent = n; cnt.classList.add('on'); c.classList.add(n ? 'hasv' : 'nov');
+        c.style.setProperty('--vh', String(r.top ? n / r.top : 0));
+        if (n) ctx.sound.play('tick');
+      }));
+      later(2300 - off, () => {
+        const acc = r.accused && side.querySelector(`.mhc[data-id="${CSS.escape(r.accused)}"]`);
+        if (acc) { acc.classList.add('accused'); ctx.sound.play('buzz'); }
+        else { side.querySelector('.mh-verdict').innerHTML = '<span class="split">SPLIT VOTE!</span>'; ctx.sound.play('nope'); }
+      });
+      later(3200 - off + t * 350, () => {
+        const mc = side.querySelector(`.mhc[data-id="${CSS.escape(r.mole)}"]`);
+        if (mc) {
+          mc.classList.add('mole');
+          const [px, py] = stagePos(mc);
+          ctx.fx.burst(px, py, { n: 80, colors: r.caught ? ['#B6FF00', '#fff', '#FFE600'] : ['#FF2E88', '#fff', '#A259FF'], speed: 900 });
+          ctx.fx.ring(px, py, r.caught ? '#B6FF00' : '#FF2E88', 320, 0.6, 14);
+        }
+        const pl = ctx.P(r.mole);
+        side.querySelector('.mh-verdict').innerHTML = r.caught ? `<span class="caught">CAUGHT!</span><small>${esc(pl?.name || '')} was the mole</small>` : `<span class="away">GOT AWAY!</span><small>${esc(pl?.name || '')} fooled ${g.teams[t].name}</small>`;
+        side.classList.add(r.caught ? 'won' : 'lost');
+        ctx.sound.play('stamp'); ctx.sound.play(r.caught ? 'crowd' : 'nope'); ctx.fx.shake(16, 0.4);
+      });
+    }
+    later(4600 - off, () => {
+      const c = g.reveal.filter((r) => r.caught).length;
+      h1.textContent = c === 2 ? 'BOTH MOLES CAUGHT!' : c === 1 ? 'ONE MOLE ESCAPED!' : 'THE MOLES WIN!';
+      h1.style.textShadow = `0 0 18px ${c === 2 ? '#B6FF00' : '#FF2E88'}, 0 0 60px ${c === 2 ? '#B6FF00' : '#FF2E88'}`;
+      h1.animate([{ transform: 'scale(2)', opacity: 0 }, { transform: 'scale(.95)', opacity: 1, offset: 0.7 }, { transform: 'scale(1)' }], { duration: 500, easing: 'cubic-bezier(.2,1.4,.4,1)' });
+      hp.textContent = 'Uncaught moles score big. Mole spotters get +100.';
+      ctx.fx.confetti(c === 2 ? 160 : 80);
+      ctx.sound.play(c ? 'win' : 'cheer');
+    });
+  }
+  // ---- the crowd: late joiners pick a side on their phone and cheer; their faces fill a glowing bar
+  function crowd(s, g) {
+    const inGame = new Set(g.members.flat());
+    const watching = s.players.filter((q) => q.on && !inGame.has(q.id)).length;
+    const fans = g.fans || [[], []];
+    const show = (watching > 0 || fans[0].length + fans[1].length > 0) && g.sub !== 'draft';
+    el.classList.toggle('crowded', show);
+    const k = JSON.stringify(fans) + watching;
+    if (k === fkey) return; fkey = k;
+    for (const t of [0, 1]) {
+      const box = el.querySelector('.crowd.c' + t + ' .cfaces');
+      const have = new Set([...box.children].map((c) => c.dataset.id));
+      for (const id of fans[t]) {
+        if (have.has(id)) continue;
+        const pl = ctx.P(id); if (!pl) continue;
+        const f = document.createElement('div'); f.className = 'cface'; f.dataset.id = id; f.style.setProperty('--c', ctx.col(pl));
+        f.innerHTML = `<div class="av">${ctx.av(pl)}</div>`; box.appendChild(f);
+      }
+      for (const c of [...box.children]) if (!fans[t].includes(c.dataset.id)) c.remove();
+      box.classList.toggle('packed', fans[t].length > 8);
+      el.querySelector('.crowd.c' + t + ' .cbar b').textContent = fans[t].length ? `${g.teams[t].name} CROWD · ${fans[t].length}` : `${g.teams[t].name} CROWD`;
+    }
+    el.querySelector('.crowdhint').style.opacity = watching > fans[0].length + fans[1].length ? 1 : 0;
+  }
+  function cheer(m) {
+    const f = el.querySelector(`.crowd.c${m.team} .cface[data-id="${CSS.escape(m.id)}"]`); if (!f) return;
+    f.animate([{ transform: 'translateY(0) scale(1)' }, { transform: 'translateY(-26px) scale(1.25) rotate(-8deg)' }, { transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.2,1.4,.4,1)' });
+    const b = document.createElement('div'); b.className = 'woo'; b.textContent = ['WOO!', 'GO!', 'PULL!', 'YEAH!', 'C’MON!'][(Math.random() * 5) | 0]; f.appendChild(b); later(900, () => b.remove());
+    if (Math.random() < 0.4) ctx.sound.play('pop', { pitch: (Math.random() * 6) | 0 });
+  }
   function hud(s) {
     const g = s.game || {}; st = g;
     if (!g.teams) return;
     draft(g);
+    huntOverlay(g);
+    crowd(s, g);
+    el.querySelector('.molechip').classList.toggle('on', !!g.moles && g.sub !== 'draft');
     const pip = (n, col) => `<div class="pips" style="color:${col}">${[0, 1].map((i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</div>`;
     el.querySelector('.score').innerHTML = `<div class="team" style="color:${g.teams[0].color};text-shadow:0 0 16px ${g.teams[0].color}">${g.teams[0].name}${pip(g.wins[0], g.teams[0].color)}</div>
       <div class="mid">ROUND ${g.round}${ctx.ringHTML()}</div>
       <div class="team" style="color:${g.teams[1].color};text-shadow:0 0 16px ${g.teams[1].color}">${pip(g.wins[1], g.teams[1].color)}${g.teams[1].name}</div>`;
     if (g.sub !== lastSub) {
       lastSub = g.sub;
-      if (g.sub === 'ready') { pT = 0; p = 0; v = 0; setTimeout(() => ctx.banner(`ROUND ${g.round}`, '#fff', { size: 120, top: 330 }), g.round === 1 ? 700 : 0); ctx.sound.play('whoosh'); }
+      if (g.sub === 'ready') { pT = 0; p = 0; v = 0; if (!(g.round === 1 && g.moles)) setTimeout(() => ctx.banner(`ROUND ${g.round}`, '#fff', { size: 120, top: 330 }), g.round === 1 ? 700 : 0); ctx.sound.play('whoosh'); }
+      if (g.sub === 'moleVote') { ctx.banner('MOLE HUNT!', '#FFE600', { size: 130, top: 420 }); lastHeart = -1; }
+      if (g.sub === 'moleReveal') reveal(g);
     }
     if (g.pos != null) pT = g.pos;
   }
@@ -101,6 +235,16 @@ export default function tug(ctx) {
     const g = st; if (!g.teams) return;
     x.setTransform(1, 0, 0, 1, 0, 0); x.shadowBlur = 0; x.globalAlpha = 1; x.clearRect(0, 0, W, H);
     if (g.sub === 'draft') { ctx.setRing(dr?.querySelector('.dside.on .ring'), g.draft?.ends, g.draft?.dur || 10); return; }
+    if (hunt && g.sub === 'moleVote') {
+      ctx.setRing(hunt.querySelector('.mh-mid .ring'), g.ends, g.voteDur || 18);
+      const sec = Math.ceil((g.ends - ctx.now()) / 1000);
+      if (sec <= 6 && sec > 0 && sec !== lastHeart) { lastHeart = sec; ctx.sound.play('heart'); hunt.querySelector('.mh-mole').animate([{ transform: 'scale(1)' }, { transform: 'scale(1.14)' }, { transform: 'scale(1)' }], { duration: 300, easing: 'ease-out' }); }
+    }
+    for (const team of [0, 1]) {
+      cl[team] = lerp(cl[team], g.sub === 'pull' ? cT[team] : 0, 1 - Math.exp(-dt * 6));
+      const bar = el.querySelector('.crowd.c' + team);
+      if (bar) { bar.style.setProperty('--lvl', cl[team].toFixed(3)); bar.classList.toggle('roar', cl[team] > 0.6); }
+    }
     // arena floor
     const fl = x.createLinearGradient(0, RY - 40, 0, H);
     fl.addColorStop(0, 'rgba(10,4,30,.0)'); fl.addColorStop(0.25, 'rgba(10,4,30,.75)'); fl.addColorStop(1, 'rgba(5,2,16,.95)');
@@ -145,7 +289,7 @@ export default function tug(ctx) {
       m.lastChild.textContent = `${g.teams[team].name} POWER ${rate[team]}`;
     }
     ctx.setRing(el.querySelector('.ring'), g.sub === 'pull' ? g.ends : 0, 30);
-    if (g.sub === 'ready' && g.ends) { const sec = Math.ceil((g.ends - ctx.now()) / 1000); if (sec !== lastSec && sec > 0) { lastSec = sec; ctx.sound.play('beep'); ctx.banner(String(sec), '#ffe600', { size: 220, top: 340 }); } }
+    if (g.sub === 'ready' && g.ends) { const sec = Math.ceil((g.ends - ctx.now()) / 1000); if (sec !== lastSec && sec > 0 && sec <= (g.round === 1 && g.moles ? 3 : 4)) { lastSec = sec; ctx.sound.play('beep'); ctx.banner(String(sec), '#ffe600', { size: 220, top: 340 }); } }
     else lastSec = -1;
   }
   return {
@@ -154,14 +298,21 @@ export default function tug(ctx) {
       el = document.createElement('div'); el.className = 'tw';
       el.innerHTML = `<canvas class="gcv" width="${W}" height="${H}"></canvas><div class="score"></div>
         <div class="meter m0" style="left:70px"><i style="left:0;background:linear-gradient(90deg,#00E5FF55,#00E5FF);box-shadow:0 0 20px #00E5FF"></i><b></b></div>
-        <div class="meter m1" style="right:70px"><i style="right:0;background:linear-gradient(270deg,#FF2E8855,#FF2E88);box-shadow:0 0 20px #FF2E88"></i><b style="justify-content:flex-end"></b></div>`;
+        <div class="meter m1" style="right:70px"><i style="right:0;background:linear-gradient(270deg,#FF2E8855,#FF2E88);box-shadow:0 0 20px #FF2E88"></i><b style="justify-content:flex-end"></b></div>
+        ${[0, 1].map((t) => `<div class="crowd c${t}" style="--tc:${t ? '#FF2E88' : '#00E5FF'}"><div class="cfaces"></div><div class="cbar"><i></i><b></b></div></div>`).join('')}
+        <div class="crowdhint">LATE? PICK A SIDE ON YOUR PHONE AND CHEER</div>
+        <div class="molechip"><i>${MOLE_SVG('#FFE600')}</i><span>MOLE HUNT<small>one traitor per team</small></span></div>`;
       root.appendChild(el); cv = el.querySelector('canvas'); x = cv.getContext('2d');
       hud(s);
     },
     update(s) { hud(s); },
-    frame(m) { if (m.k === 'f') { pT = m.p; v = m.v; rate = m.r; } },
+    frame(m) { if (m.k === 'f') { pT = m.p; v = m.v; rate = m.r; if (m.c) cT = m.c; } },
     event(m) {
       if (m.k === 'picked') return picked(m);
+      if (m.k === 'moles') return moleIntro();
+      if (m.k === 'voted') return voted(m);
+      if (m.k === 'cheer') return cheer(m);
+      if (m.k === 'fan') { const pl = ctx.P(m.id), tm = st.teams?.[m.team]; if (pl && tm) { ctx.toast(`${pl.name} joins the ${tm.name} crowd!`); ctx.sound.play('coin'); } return; }
       if (m.k === 'plea') return plea(m);
       if (m.k === 'go') { ctx.sound.play('go'); ctx.banner('PULL!', '#fff', { top: 320 }); ctx.fx.shake(12, 0.3); }
       else if (m.k === 'overtime') { ctx.sound.play('buzz'); ctx.banner('OVERTIME!', '#ff4d4d', { size: 120, top: 330 }); }
@@ -174,5 +325,6 @@ export default function tug(ctx) {
       }
     },
     render(dt) { if (x) draw(dt); },
+    exit() { for (const id of timers) clearTimeout(id); timers = []; },
   };
 }

@@ -96,7 +96,11 @@ class Room {
     if (m.t === 'profile') return this.profile(p, m);
     if (m.t === 'host') return this.hostAction(p, m);
     if (m.t === 'emote') return this.emote(p, m);
-    if (m.t === 'in' && this.game && this.phase === 'play' && this.game.has(p.id)) this.game.input(p, m);
+    if (m.t === 'in' && this.game && this.phase === 'play') {
+      if (this.game.has(p.id)) this.game.input(p, m);
+      // Not in this game's roster (joined late or sat it out): the game's gallery hook gives them a job.
+      else if (p.connected) { try { this.game.gallery(p, m); } catch (e) { console.error('game gallery error', e); } }
+    }
   }
   // Reactions: a bubble pops over the player's critter on the TV. Open in every phase, so whoever
   // is waiting (knocked out, picked last, finished first) can still shout at the screen.
@@ -310,9 +314,14 @@ class Room {
         phase: this.phase, ends: this.phaseEnds, gameId: this.gameId, played: this.played, isHost: !!p.host,
         me: { id: p.id, name: p.name, avatar: p.avatar, color: p.color, score: p.score, series: p.series || 0 }, night: this.night,
         count: this.roster().length, taken: { avatar: [...this.players.values()].filter((q) => q !== p).map((q) => q.avatar), color: [...this.players.values()].filter((q) => q !== p).map((q) => q.color) },
-        bots: this.bots.length, data, inGame, game: inGame ? this.game.phoneState(p) : null,
+        bots: this.bots.length, data, inGame, game: inGame ? this.game.phoneState(p) : null, gallery: this.galleryFor(p, inGame),
       },
     };
+  }
+  // What a player outside the current game's roster sees on their phone (see BaseGame.gallery).
+  galleryFor(p, inGame) {
+    if (inGame || !this.game || this.phase !== 'play') return null;
+    try { return this.game.galleryState(p) || null; } catch (e) { console.error('game galleryState error', e); return null; }
   }
   flush() {
     this.join = this.join || this.joinInfo();

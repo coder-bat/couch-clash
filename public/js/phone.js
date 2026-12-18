@@ -6,6 +6,7 @@ import { GAMES, ORDER, ICON, INK, BRUSH, REACTS, DOGS, drawDog, EMOTES } from '.
 import { fx, shake, countUp, speedo } from './phone-fx.js';
 import { CROWN_SVG, CREST } from './common/crown.js';
 import { eyesUpPad, cue } from './eyesup.js';
+import { MOLE_SVG, SHADES_SVG } from './common/mole.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const root = $('#root');
@@ -120,7 +121,11 @@ const av = (i, c, size) => `<span class="av" style="width:${size}px;height:${siz
 function keyOf(s) {
   if (!joined || !s) return 'join';
   if (s.phase === 'play') {
-    if (!s.inGame || !s.game) return 'spectate';
+    if (!s.inGame || !s.game) {
+      // Not in this game's roster: Tug Wars gives the gallery a side to cheer for.
+      if (s.gameId === 'tug' && s.gallery) { const gl = s.gallery; return ['moleVote', 'moleReveal'].includes(gl.sub) ? 'tugfan:mole' : `tugfan:${gl.fan}`; }
+      return 'spectate';
+    }
     const g = s.game;
     if (s.gameId === 'scribble') return `scribble:${g.round}:${g.sub}:${g.role}:${g.got ? 1 : 0}`;
     if (s.gameId === 'tug') return `tug:${g.round}:${g.sub}${g.draft ? `:${g.draft.role}:${g.draft.myTurn ? 1 : 0}:${g.team}` : ''}`;
@@ -162,6 +167,7 @@ function pickView(s) {
   const k = keyOf(s);
   if (k === 'join') return viewJoin();
   if (k === 'spectate') return viewSpectate();
+  if (k.startsWith('tugfan:')) return viewTugFan(s);
   if (s.phase === 'lobby') return viewLobby();
   if (s.phase === 'select') return viewSelect();
   if (s.phase === 'intro') return viewIntro();
@@ -516,6 +522,8 @@ function viewTugDraft(s) {
 function viewTug(s) {
   const g = s.game, col = g.color;
   if (g.sub === 'draft' && g.draft) return viewTugDraft(s);
+  if (g.sub === 'moleVote' && g.vote) return viewTugVote(s);
+  if (g.sub === 'moleReveal' && g.reveal) return viewTugReveal(s);
   let pend = 0, timer = 0, taps = 0, lastP = 0, mood = '', pad = null;
   const sp = speedo();
   return {
@@ -535,6 +543,9 @@ function viewTug(s) {
           },
         });
         pad.sub(g.sub === 'ready' ? 'Thumbs ready. Tap anywhere on the screen.' : '');
+        // The mole's only reminder: a tiny pair of shades tucked in a corner, easy to miss at a glance.
+        if (g.mole) pad.el.insertAdjacentHTML('beforeend', `<i class="molemark">${SHADES_SVG}</i>`);
+        if (g.sub === 'ready' && g.round === 1 && g.moles) secretCard(el, g);
         timer = setInterval(() => {
           if (pend) { input({ k: 'tap', n: Math.min(12, pend) }); pend = 0; }
           const r = sp.rate; pad.heat(r / 14); document.body.classList.toggle('fast', r >= 7);
@@ -568,6 +579,160 @@ function viewTug(s) {
       if (mine < -0.6 && trend < 0) shake(pad.el, 4, 200);
     },
     exit() { clearInterval(timer); document.body.classList.remove('fast'); $('#vig').className = 'vig'; },
+  };
+}
+
+// ---- Tug Wars: the Mole
+// Right after the draft every player gets a secret card. Moles learn they pull for the other side;
+// everyone else learns there is a mole among them. Same size and shape, so a glance gives little away.
+function secretCard(el, g) {
+  const other = g.teams[1 - g.team];
+  const c = document.createElement('div'); c.className = 'secret' + (g.mole ? ' ismole' : '');
+  c.style.setProperty('--tc', g.mole ? other.color : g.color);
+  c.innerHTML = g.mole
+    ? `<div class="sc-in"><div class="sc-tag">TOP SECRET · EYES ONLY</div><div class="sc-art mole">${MOLE_SVG(other.color)}</div><h2>YOU’RE THE MOLE</h2>
+      <p>Your taps pull for <b style="color:${other.color}">TEAM ${esc(other.name)}</b>. Tap like you mean it, act loyal, and don’t get caught.</p><small>Keep this screen to yourself</small></div>`
+    : `<div class="sc-in"><div class="sc-tag">CLASSIFIED</div><div class="sc-art">${CREST[g.team](g.color)}<i class="sc-q">${MOLE_SVG(g.color)}</i></div><h2>A MOLE IS ON YOUR TEAM</h2>
+      <p>One of your teammates is secretly pulling for <b style="color:${other.color}">${esc(other.name)}</b>. Watch who’s faking it. You vote after the match.</p><small>Then get pulling</small></div>`;
+  el.appendChild(c);
+  // Same buzz and sounds for everyone, so the phone in the next seat can't be heard giving it away.
+  buzz([40, 60, 40, 60, 160]);
+  sound.play('whoosh');
+  setTimeout(() => { if (c.isConnected) { fx.burst(fx.w / 2, fx.h * 0.36, { n: 30, colors: [g.mole ? other.color : g.color, '#fff', '#FFE600'], speed: 600 }); sound.play('stamp'); } }, 650);
+  const hide = () => { if (!c.isConnected || c.classList.contains('out')) return; c.classList.add('out'); setTimeout(() => c.remove(), 450); };
+  c.addEventListener('pointerdown', hide);
+  // tuck it away just before the countdown hits zero
+  const t = setInterval(() => { if (!c.isConnected) return clearInterval(t); if (S?.game?.sub !== 'ready' || left(S.game.ends) <= 2) { clearInterval(t); hide(); } }, 200);
+}
+// After the match: each team votes on who among them was the mole. Everyone votes, the moles too.
+function viewTugVote(s) {
+  const g = s.game;
+  const card = (c) => `<button class="dcard vcard" data-id="${esc(c.id)}" style="--c:${COLORS[c.color % 16]}"><span class="av">${avatarSVG(c.avatar, COLORS[c.color % 16])}</span><b>${esc(c.name)}</b><i class="vx">${SHADES_SVG}</i></button>`;
+  return {
+    build(el) {
+      this.el = el;
+      document.body.style.setProperty('--me2', g.color + '55');
+      el.innerHTML = `<div class="row"><span class="pill" style="background:${g.color};color:#0b0620">TEAM ${esc(g.teamName)}</span><span class="spacer"></span><span class="timer"></span></div>
+        <div class="vhead"><i>${MOLE_SVG(g.color)}</i><div class="hx">WHO’S THE MOLE?</div></div>
+        <div class="sub">Argue it out loud first. Then tap the teammate you think was pulling for the other side.</div>
+        <div class="dgrid vgrid">${g.vote.mates.map(card).join('')}</div>
+        <div class="vstat sub"></div>${g.mole ? `<i class="molemark inline">${SHADES_SVG}</i>` : ''}`;
+      el.querySelector('.vgrid').onclick = (e) => {
+        const b = e.target.closest('.vcard'); if (!b) return;
+        input({ k: 'vote', id: b.dataset.id }); this.mine = b.dataset.id; this.paint();
+        sound.play('stamp'); buzz([20, 30, 60]);
+        const r = b.getBoundingClientRect(); fx.burst(r.left + r.width / 2, r.top + r.height / 2, { n: 28, colors: [g.color, '#fff', '#FFE600'], speed: 560 });
+        b.animate([{ transform: 'scale(.85) rotate(-4deg)' }, { transform: 'scale(1.12) rotate(3deg)' }, { transform: 'none' }], { duration: 360, easing: 'ease-out' });
+      };
+      el.querySelectorAll('.vcard').forEach((c, i) => c.animate([{ transform: 'scale(0) rotate(-10deg)' }, { transform: 'scale(1.1)' }, { transform: 'none' }], { duration: 420, delay: i * 50, easing: 'ease-out', fill: 'backwards' }));
+      sound.play('drumroll'); buzz([60, 60, 140]);
+      this.mine = g.vote.mine; this.srv = g.vote.mine; this.paint(); this.update(s);
+    },
+    paint() {
+      this.el.querySelectorAll('.vcard').forEach((b) => b.classList.toggle('on', b.dataset.id === this.mine));
+      const who = g.vote.mates.find((c) => c.id === this.mine);
+      this.el.querySelector('.vstat').innerHTML = who ? `You’re pointing at <b style="color:${COLORS[who.color % 16]}">${esc(who.name)}</b>. Change your mind any time.` : 'No vote yet. Who looked too relaxed?';
+    },
+    update(s2) {
+      const v = s2.game?.vote; if (!v) return;
+      if (v.mine !== this.srv) { this.srv = v.mine; if (v.mine) { this.mine = v.mine; this.paint(); } } // e.g. after a reconnect
+      setTimer(this.el.querySelector('.timer'), left(s2.game.ends));
+    },
+  };
+}
+// The reveal plays on the TV; the phone drums along and lands your own result as the cards flip.
+function viewTugReveal(s) {
+  const g = s.game, r = g.reveal;
+  return {
+    build(el) {
+      el.classList.add('center');
+      el.innerHTML = `<div class="revw"><i class="rmole">${MOLE_SVG(g.color)}</i><div class="hx">EYES ON THE TV</div><div class="sub">Unmasking the mole of TEAM ${esc(g.teamName)}…</div></div><div class="revout"></div>`;
+      sound.play('drumroll'); buzz([30, 50, 30, 50, 30, 50, 30]);
+      const start = g.ends - (r.dur || 7) * 1000;
+      this.to = setTimeout(() => this.land(el), Math.max(0, start + 3200 - net.now()));
+    },
+    land(el) {
+      const mc = COLORS[r.mole.color % 16];
+      let head, line, cls, pts = 0;
+      if (r.me) {
+        if (r.caught) { head = 'BUSTED!'; line = 'Your team saw right through you.'; cls = 'bad'; }
+        else { pts = 300 + (r.lost ? 200 : 0); head = 'GOT AWAY WITH IT!'; line = r.lost ? 'Clean getaway, and your team sank. Perfect sabotage.' : 'Nobody pinned it on you.'; cls = 'good'; }
+      } else if (r.gotIt) { pts = 100; head = 'YOU SPOTTED IT!'; line = `It was ${esc(r.mole.name)}.`; cls = 'good'; }
+      else { head = 'FOOLED!'; line = `It was <b style="color:${mc}">${esc(r.mole.name)}</b> all along.`; cls = 'bad'; }
+      el.querySelector('.revw').classList.add('done');
+      const out = el.querySelector('.revout');
+      out.innerHTML = `<div class="revcard ${cls}"><span class="av">${avatarSVG(r.mole.avatar, mc)}<i>${SHADES_SVG}</i></span><div class="hx">${head}</div><div class="sub">${line}</div>${pts ? `<div class="pill">+${pts}</div>` : ''}</div>`;
+      rankIn(out.querySelector('.hx'));
+      if (cls === 'good') { flash('#b6ff00'); fx.confetti(100, [g.color, '#fff', '#FFE600', '#B6FF00']); sound.play('fanfare'); }
+      else { flash('#ff4d4d'); shake(root, 14, 450); sound.play('nope'); }
+    },
+    exit() { clearTimeout(this.to); },
+  };
+}
+// The gallery: joined late (or not in this game)? Pick a side and cheer. Cheers give your team a
+// small push and light up the crowd meter on the TV.
+function viewTugFan(s) {
+  const gl = s.gallery, teams = gl.teams;
+  if (['moleVote', 'moleReveal'].includes(gl.sub)) {
+    return { build(el) { el.classList.add('center'); el.innerHTML = `<div class="vhead"><i>${MOLE_SVG('#FFE600')}</i></div><div class="hx">MOLE HUNT</div><div class="sub">Each team is voting on who pulled for the other side. You saw the whole thing from the couch. Tell them!</div>${emoteBar('POINT FINGERS')}`; } };
+  }
+  if (gl.fan < 0) {
+    return {
+      build(el) {
+        el.classList.add('center');
+        el.innerHTML = `<div class="sub" style="font-family:Bungee;letter-spacing:.14em;color:#ffe600">YOU’RE IN THE CROWD</div><div class="hx">PICK A SIDE</div>
+          <div class="sub">This match started without you, but the crowd counts. Your cheers push the rope for your team.</div>
+          <div class="fanpick">${[0, 1].map((t) => `<button class="fanbtn" data-t="${t}" style="--c:${teams[t].color}"><i>${CREST[t](teams[t].color)}</i><b>${esc(teams[t].name)}</b></button>`).join('')}</div>`;
+        el.querySelector('.fanpick').onclick = (e) => {
+          const b = e.target.closest('.fanbtn'); if (!b || this.done) return; this.done = true;
+          const t = +b.dataset.t; input({ k: 'side', team: t });
+          b.classList.add('chosen'); sound.play('fanfare'); buzz([40, 40, 120]); flash(teams[t].color, 500);
+          fx.confetti(80, [teams[t].color, '#fff', '#FFE600']);
+        };
+      },
+    };
+  }
+  const t = gl.fan, col = teams[t].color;
+  let pend = 0, timer = 0, n = 0, pad = null;
+  const sp = speedo();
+  const live = (g) => g?.sub === 'pull';
+  return {
+    build(el) {
+      document.body.style.setProperty('--me2', col + '55');
+      el.classList.add('full');
+      pad = eyesUpPad(el, {
+        color: col, crest: CREST[t](col), disabled: !live(gl), title: live(gl) ? 'CHEER!' : 'GET LOUD',
+        hint: `CROWD · TEAM ${teams[t].name} · watch the TV`,
+        onTap() {
+          if (!live(S?.gallery)) return;
+          pend++; n++; sp.hit(); buzz(6);
+          if (n % 3 === 0) sound.play('tap');
+          if (n % 20 === 0) { fx.pop(['WOOO!', 'GO GO GO!', 'PULL!', 'YEAH!'][(n / 20) % 4 | 0], fx.w / 2, fx.h * 0.22, col, 34); sound.play('pop'); }
+        },
+      });
+      pad.el.classList.add('fanpad');
+      pad.sub(live(gl) ? 'Every cheer nudges the rope' : 'Cheers count while the rope is live');
+      timer = setInterval(() => {
+        if (pend) { input({ k: 'cheer', n: Math.min(10, pend) }); pend = 0; }
+        pad.heat(sp.rate / 12);
+      }, 150);
+      this.live = live(gl);
+    },
+    update(s2) {
+      const g2 = s2.gallery; if (!g2 || !pad) return;
+      const on = live(g2);
+      if (on !== this.live) {
+        this.live = on; pad.enable(on); pad.title(on ? 'CHEER!' : 'GET LOUD');
+        pad.sub(on ? 'Every cheer nudges the rope' : 'Cheers count while the rope is live');
+        if (on) { buzz(120); fx.pop('CHEER!', fx.w / 2, fx.h * 0.45, col, 70, 0.9); }
+      }
+    },
+    event(m) {
+      if (!(m.t === 'g' && m.k === 'f') || !pad) return;
+      const mine = t === 0 ? -m.p : m.p;
+      $('#vig').className = 'vig' + (mine < -0.25 ? ' bad' : mine > 0.25 ? ' good' : '');
+    },
+    exit() { clearInterval(timer); $('#vig').className = 'vig'; },
   };
 }
 

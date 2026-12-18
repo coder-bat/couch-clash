@@ -213,7 +213,7 @@ body { background: #05020f; }
 .court .docks { position: absolute; top: 370px; left: 60px; right: 60px; display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-end; gap: 14px 18px; transition: opacity .5s, filter .5s; }
 .court .dock { width: calc(var(--fp) + 24px); display: flex; flex-direction: column; align-items: center; gap: 4px; animation: popIn .6s cubic-bezier(.2,1.6,.4,1) both; }
 .court .dock .av { width: var(--fp); height: var(--fp); animation: bob 2.6s ease-in-out infinite; filter: drop-shadow(0 0 14px var(--c)); }
-.court .dock b { font-family: Bungee; font-size: 22px; color: var(--c); text-shadow: 0 0 10px var(--c); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.court .dock b { font-family: Bungee; font-size: 22px; color: var(--c); text-shadow: 0 2px 0 #0b0620, 0 0 3px #0b0620, 0 0 6px #0b0620, 0 0 14px var(--c); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .court .jury { position: absolute; left: 50px; top: 694px; width: 470px; padding: 12px 14px 14px; border-radius: 22px; z-index: 3; background: linear-gradient(160deg, #3a1a52ee, #160a30ee); border: 3px solid #ffb00066; box-shadow: 0 0 30px #ff8a0022; }
 .court .jlabel { font-family: Bungee; font-size: 20px; color: #ffd400; display: flex; justify-content: space-between; margin-bottom: 8px; }
 .court .jlabel span { color: #b6ff00; text-shadow: 0 0 10px #b6ff0088; }

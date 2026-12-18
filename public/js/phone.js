@@ -6,6 +6,7 @@ import { GAMES, ORDER, ICON, INK, BRUSH, REACTS, DOGS, drawDog, EMOTES } from '.
 import { fx, shake, countUp, speedo } from './phone-fx.js';
 import { CROWN_SVG, CREST } from './common/crown.js';
 import { eyesUpPad, cue } from './eyesup.js';
+import { GAVEL_SVG, jarSVG, SLIP_SVG } from './common/court.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const root = $('#root');
@@ -127,6 +128,7 @@ function keyOf(s) {
     if (s.gameId === 'zoomies') return `zoomies:${g.race}:${g.sub}`;
     if (s.gameId === 'boom') return `boom:${g.round}:${g.sub}:${g.alive ? 1 : 0}:${g.holding ? 'h' + g.holding.label + g.holding.swapped + (g.holding.aim ? 'aim' : '') : ''}`;
   }
+  if (s.phase === 'court') { const c = s.data.court || {}; return `court:${c.step}:${c.voted ? 1 : 0}:${s.isHost ? 'h' : ''}:${c.q}`; }
   return `${s.phase}:${s.isHost ? 'h' : ''}:${s.phase === 'intro' || s.phase === 'results' ? s.data.game : ''}`;
 }
 function render() {
@@ -166,6 +168,7 @@ function pickView(s) {
   if (s.phase === 'select') return viewSelect();
   if (s.phase === 'intro') return viewIntro();
   if (s.phase === 'results') return viewResults();
+  if (s.phase === 'court') return viewCourt(s);
   if (s.phase === 'scoreboard') return viewBoard();
   if (s.phase === 'final') return viewFinal();
   if (s.phase === 'play') return ({ scribble: viewScribble, tug: viewTug, zoomies: viewZoomies, boom: viewBoom })[s.gameId](s);
@@ -217,7 +220,9 @@ function viewLobby() {
         <div class="me"><span class="av mine"></span><div class="nm"></div></div>
         <div class="sub">Look at the TV. Tap your critter to change it.</div>${nightLine(s)}
         <div class="avgrid" style="display:none;width:100%"></div>
-        <div class="hostbox" style="width:100%"></div>${emoteBar()}`;
+        <div class="hostbox" style="width:100%"></div><div class="housebox" style="width:100%"></div>${emoteBar()}`;
+      el.classList.add('lobbyv');
+      this.house = housePanel(el.querySelector('.housebox'));
       el.querySelector('.mine').onclick = () => {
         const g = el.querySelector('.avgrid'); const open = g.style.display === 'none';
         g.style.display = open ? 'grid' : 'none';
@@ -226,7 +231,9 @@ function viewLobby() {
       el.querySelector('.avgrid').onclick = (e) => { const b = e.target.closest('button'); if (!b || b.classList.contains('taken')) return; send({ t: 'profile', avatar: +b.dataset.i }); store.set('avatar', +b.dataset.i); el.querySelector('.avgrid').style.display = 'none'; sound.play('pop'); const r = el.querySelector('.mine').getBoundingClientRect(); fx.burst(r.left + r.width / 2, r.top + r.height / 2, { n: 24, colors: [meCol(), '#fff'], speed: 500 }); };
       this.el = el;
     },
+    event(m) { this.house?.event(m); },
     update(s) {
+      this.house?.update(s);
       const el = this.el; const k = s.me.avatar + ':' + s.me.color + s.me.name;
       if (this.k !== k) { if (this.k) el.querySelector('.mine').animate([{ transform: 'scale(.6) rotate(-20deg)' }, { transform: 'scale(1.15) rotate(8deg)' }, { transform: 'none' }], { duration: 450, easing: 'ease-out' }); this.k = k; el.querySelector('.mine').innerHTML = avatarSVG(s.me.avatar, COLORS[s.me.color % 16]); el.querySelector('.nm').textContent = s.me.name; }
       const hb = el.querySelector('.hostbox');
@@ -248,13 +255,15 @@ function viewLobby() {
 function viewSelect() {
   return {
     build(el, s) {
-      if (!s.isHost) { el.classList.add('center'); el.innerHTML = `<div class="hx">PICKING A GAME</div><div class="sub">The host is choosing on their phone. Eyes on the TV!</div><div class="me"><span class="av">${avatarSVG(s.me.avatar, COLORS[s.me.color % 16])}</span></div><div class="pill">YOUR SCORE ${s.me.score}</div>${crownCard(s)}${emoteBar()}`; return; }
+      if (!s.isHost) { el.classList.add('center'); el.innerHTML = `<div class="hx">PICKING A GAME</div><div class="sub">The host is choosing on their phone. Eyes on the TV!</div><div class="me"><span class="av">${avatarSVG(s.me.avatar, COLORS[s.me.color % 16])}</span></div><div class="pill">YOUR SCORE ${s.me.score}</div>${crownCard(s)}<div class="housebox" style="width:100%"></div>${emoteBar()}`; el.classList.add('lobbyv'); this.house = housePanel(el.querySelector('.housebox')); this.house.update(s); return; }
       el.style.overflowY = 'auto';
       el.innerHTML = `<div class="h">PICK THE NEXT GAME</div><div class="games">${ORDER.map((id) => { const g = GAMES[id]; return `<button class="gcard ${s.played.includes(id) ? 'done' : ''}" data-g="${id}" style="--c1:${g.c1}"><b>${g.name}</b><span>${esc(g.tag)}</span></button>`; }).join('')}</div>
         ${s.played.length ? '<button class="btn ghost fin">CROWN THE CHAMPION</button>' : ''}`;
       el.querySelector('.games').onclick = (e) => { const b = e.target.closest('.gcard'); if (b) host('pick', { game: b.dataset.g }); };
       const f = el.querySelector('.fin'); if (f) f.onclick = () => host('final');
     },
+    update(s) { this.house?.update(s); },
+    event(m) { this.house?.event(m); },
   };
 }
 
@@ -292,7 +301,7 @@ function viewResults() {
       el.innerHTML = `<div class="sub" style="font-family:Bungee;color:${g.c1}">${g.name}</div><div class="bigrank">${ord(d.rank)}</div><div class="sub">of ${d.of}</div>
         ${medal(d.rank)}<div class="hx" style="color:#b6ff00">+<span class="cu">0</span></div><div class="sub">${esc(d.mine?.note || '')}</div>
         ${d.bounty ? `<div class="bounty ${d.bounty.mine > 0 ? 'won' : d.bounty.mine < 0 ? 'lost' : ''}"><i>${CROWN_SVG}</i>${d.bounty.mine > 0 ? `BOUNTY! You took ${d.bounty.pts} off ${esc(d.bounty.from)}` : d.bounty.mine < 0 ? `${esc(d.bounty.to)} took ${d.bounty.pts} of your points` : `${esc(d.bounty.to)} stole ${d.bounty.pts} from ${esc(d.bounty.from)}`}</div>` : ''}
-        ${s.isHost ? '<button class="btn next">SHOW STANDINGS</button>' : '<div class="sub muted">Standings coming up on the TV</div>'}${emoteBar()}`;
+        ${s.isHost ? `<button class="btn next">${d.court ? 'TO THE COURT' : 'SHOW STANDINGS'}</button>` : `<div class="sub muted">${d.court ? 'Room court next: get ready to vote' : 'Standings coming up on the TV'}</div>`}${emoteBar()}`;
       const n = el.querySelector('.next'); if (n) n.onclick = () => host('next');
       rankIn(el.querySelector('.bigrank'));
       countUp(el.querySelector('.cu'), d.mine ? d.mine.pts : 0, 1100, 0, (k) => { if (k < 1 && Math.random() < 0.35) sound.play('tap'); });
@@ -307,7 +316,7 @@ function viewBoard() {
     build(el, s) {
       el.classList.add('center'); const d = s.data;
       el.innerHTML = `<div class="sub" style="font-family:Bungee;letter-spacing:.15em">OVERALL</div><div class="bigrank">${ord(d.rank)}</div><div class="hx"><span class="cu">0</span> PTS</div>
-        <div class="sub">${d.rank === 1 ? 'You’re leading. Don’t blow it.' : `${esc(d.leader)} is in front.`}</div>${crownCard(s)}
+        <div class="sub">${d.rank === 1 ? 'You’re leading. Don’t blow it.' : `${esc(d.leader)} is in front.`}</div>${d.courtWin ? `<div class="pill cwin"><i>${GAVEL_SVG}</i>+${d.courtWin} FROM THE ROOM COURT</div>` : ''}${crownCard(s)}
         ${s.isHost ? `<button class="btn next">${s.played.length >= ORDER.length ? 'CROWN THE CHAMPION' : 'NEXT GAME'}</button>` : ''}${emoteBar()}`;
       const n = el.querySelector('.next'); if (n) n.onclick = () => host('next');
       rankIn(el.querySelector('.bigrank')); countUp(el.querySelector('.cu'), s.me.score, 1300);
@@ -697,6 +706,157 @@ function viewBoom(s) {
       this.el = el;
     },
     update(s) { /* holders text refreshes via key when bombs move */ const sub = this.el.querySelector('.sub'); if (s.game.alive && s.game.sub === 'live' && sub) sub.textContent = `for now. The bomb is with ${(s.game.holders || []).join(' and ')}.`; },
+  };
+}
+
+// ------------------------------------------------------------ HOUSE WORDS (lobby panel, drop 2 part D)
+// Players drop secret words into the room's jar: things to draw (Scribble) or bomb categories (Tick Tick Boom).
+// Collapsed by default so it never gets in the way of joining or the host's start button.
+let houseOpen = false, houseKind = 'word';
+const HOUSE_WHY = { dupe: 'Someone already put that one in!', mine: 'That’s your five. Legend.', full: 'The jar is full to the brim!', slow: 'Easy! One at a time.', short: 'A little longer?', closed: 'The jar closes once the games start.' };
+const HOUSE_KIND = {
+  word: { label: 'A THING TO DRAW', len: 24, ph: 'E.G. NAN’S CAT', note: 'Secret! It might turn up in Scribble.' },
+  cat: { label: 'A BOMB CATEGORY', len: 28, ph: 'E.G. THINGS IN DAVE’S CAR', note: 'Secret! It might turn up in Tick Tick Boom.' },
+};
+function housePanel(box) {
+  if (!box) return null;
+  box.innerHTML = `<div class="house${houseOpen ? ' open' : ''}">
+    <button class="hhead" type="button"><span class="hjar"></span><b>ADD A HOUSE WORD</b><span class="hcount"></span><i class="chev"></i></button>
+    <div class="hbody">
+      <div class="htabs">${Object.entries(HOUSE_KIND).map(([k, v]) => `<button type="button" data-k="${k}" class="${k === houseKind ? 'on' : ''}">${v.label}</button>`).join('')}</div>
+      <form class="hform"><input class="t hin" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done"><button class="btn sm hadd">ADD</button></form>
+      <div class="hnote"></div>
+    </div></div>`;
+  const root2 = box.firstChild, inp = box.querySelector('.hin'), note = box.querySelector('.hnote');
+  let st = null, jarN = -1, busy = 0, noteUntil = 0;
+  const setKind = (k) => {
+    houseKind = k; const v = HOUSE_KIND[k];
+    inp.maxLength = v.len; inp.placeholder = v.ph; inp.value = inp.value.slice(0, v.len);
+    box.querySelectorAll('.htabs button').forEach((b) => b.classList.toggle('on', b.dataset.k === k));
+    paint();
+  };
+  const paint = () => {
+    const h = st?.data?.house; if (!h) return;
+    const mine = h[houseKind] || 0, full = mine >= h.max;
+    box.querySelector('.hadd').disabled = full;
+    inp.disabled = full;
+    if (Date.now() < noteUntil) return; // keep a "that didn't go in" message up for a moment
+    note.classList.remove('bad');
+    note.textContent = full ? `You’ve added all ${h.max}. The jar thanks you.` : `${HOUSE_KIND[houseKind].note} You’ve added ${mine}/${h.max}.`;
+  };
+  box.querySelector('.hhead').onclick = () => {
+    houseOpen = !houseOpen; root2.classList.toggle('open', houseOpen); sound.play(houseOpen ? 'pop' : 'tap'); buzz(10);
+    if (houseOpen) setTimeout(() => inp.focus(), 160);
+  };
+  box.querySelector('.htabs').onclick = (e) => { const b = e.target.closest('button'); if (b) { setKind(b.dataset.k); sound.play('tap'); inp.focus(); } };
+  box.querySelector('.hform').onsubmit = (e) => {
+    e.preventDefault();
+    const v = inp.value.replace(/\s+/g, ' ').trim();
+    if (v.length < 2) { shake(box.querySelector('.hform'), 8, 300); buzz(40); return; }
+    if (Date.now() - busy < 900) return;
+    busy = Date.now();
+    send({ t: 'house', kind: houseKind, text: v });
+  };
+  setKind(houseKind);
+  return {
+    update(s) {
+      st = s; const h = s.data?.house; if (!h) return;
+      const n = h.words + h.cats;
+      if (n !== jarN) { if (jarN >= 0 && n > jarN) box.querySelector('.hjar').animate([{ transform: 'scale(1.4) rotate(-10deg)' }, { transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.2,1.6,.4,1)' }); jarN = n; box.querySelector('.hjar').innerHTML = jarSVG(n); }
+      box.querySelector('.hcount').textContent = `${(h.word || 0) + (h.cat || 0)}/${h.max * 2}`;
+      paint();
+    },
+    event(m) {
+      if (m.k !== 'house') return;
+      busy = 0;
+      if (m.ok) {
+        inp.value = ''; noteUntil = 0;
+        const r = inp.getBoundingClientRect(), j = box.querySelector('.hjar').getBoundingClientRect();
+        const f = document.createElement('div'); f.className = 'hslip'; f.innerHTML = SLIP_SVG(meCol()); document.body.appendChild(f);
+        f.style.left = r.left + r.width / 2 - 24 + 'px'; f.style.top = r.top + 'px';
+        f.animate([{ transform: 'translate(0,0) rotate(0) scale(1)' }, { transform: `translate(${j.left - r.left - r.width / 2 + 34}px, ${j.top - r.top - 30}px) rotate(-340deg) scale(.5)`, offset: 0.8 }, { transform: `translate(${j.left - r.left - r.width / 2 + 34}px, ${j.top - r.top + 6}px) rotate(-360deg) scale(.3)`, opacity: 0 }], { duration: 650, easing: 'cubic-bezier(.4,0,.6,1)' }).onfinish = () => f.remove();
+        setTimeout(() => { fx.pop('IN THE JAR!', fx.w / 2, j.top + 10, '#B6FF00', 30, 1); fx.burst(j.left + j.width / 2, j.top + j.height / 2, { n: 22, colors: [meCol(), '#fff', '#FFE600'], speed: 380 }); sound.play('coin'); buzz([20, 30, 40]); }, 520);
+      } else {
+        note.textContent = HOUSE_WHY[m.why] || 'Hmm, that didn’t go in.'; note.classList.add('bad'); noteUntil = Date.now() + 2600;
+        shake(box.querySelector('.hform'), 8, 320); sound.play('nope'); buzz(60);
+      }
+    },
+  };
+}
+
+// ------------------------------------------------------------ ROOM COURT (drop 2 part D)
+// After a game, the TV asks the room a question; everyone taps a critter on their phone. Votes are secret.
+function courtHead(c, tag = 'ROOM COURT') { return `<div class="row chead"><span class="cgavel">${GAVEL_SVG}</span><span class="pill cpill">${tag}</span><span class="spacer"></span><span class="timer t"></span></div>`; }
+function viewCourt(s) {
+  const c = s.data.court || { cands: [], step: 'vote' };
+  const skipBtn = (label) => (s.isHost ? `<button class="btn sm ghost cskip">${label}</button>` : '');
+  const wireSkip = (el) => { const b = el.querySelector('.cskip'); if (b) b.onclick = () => host('next'); };
+  if (c.step === 'vote' && !c.voted) return {
+    cls: 'courtv',
+    build(el) {
+      el.innerHTML = `${courtHead(c)}<div class="cq">${esc(c.q)}</div><div class="sub csub">Look at the TV, argue it out, then tap someone. It’s secret.</div>
+        <div class="cfaces">${c.cands.map((p, i) => `<button class="cface" data-id="${esc(p.id)}" style="--c:${COLORS[p.color % 16]};animation-delay:${i * 0.04}s">${avatarSVG(p.avatar, COLORS[p.color % 16])}<b>${esc(p.name)}</b></button>`).join('')}</div>${skipBtn('SKIP TO THE VERDICT')}`;
+      el.querySelector('.cfaces').onclick = (e) => {
+        const b = e.target.closest('.cface'); if (!b || this.done) return; this.done = true;
+        send({ t: 'court', id: b.dataset.id }); b.classList.add('chosen'); el.querySelector('.cfaces').classList.add('locked');
+        const r = b.getBoundingClientRect(); fx.burst(r.left + r.width / 2, r.top + r.height / 2, { n: 30, colors: [b.style.getPropertyValue('--c'), '#fff', '#FFD400'], speed: 600 }); sound.play('select'); buzz([30, 30, 60]);
+        setTimeout(() => { if (this.el?.isConnected) { this.done = false; b.classList.remove('chosen'); this.el.querySelector('.cfaces')?.classList.remove('locked'); } }, 2500); // vote lost: let them tap again
+      };
+      wireSkip(el); this.el = el; sound.play('stamp'); buzz([60, 40, 60]);
+    },
+    update(s2) { setTimer(this.el.querySelector('.t'), left(s2.ends)); },
+  };
+  if (c.step === 'vote') return {
+    cls: 'center',
+    build(el) {
+      const p = c.cands.find((q) => q.id === c.voted);
+      el.innerHTML = `${courtHead(c)}<div class="stampgav">${GAVEL_SVG}</div><div class="hx" style="color:#ffd400;text-shadow:0 0 18px #ff8a00">VOTE LOCKED</div>
+        ${p ? `<div class="myvote" style="--c:${COLORS[p.color % 16]}"><span class="av">${avatarSVG(p.avatar, COLORS[p.color % 16])}</span><span>You picked <b>${esc(p.name)}</b>. Shh.</span></div>` : ''}
+        <div class="sub cwait"></div>${emoteBar('PLEAD YOUR CASE')}${skipBtn('SKIP TO THE VERDICT')}`;
+      el.querySelector('.stampgav').animate([{ transform: 'rotate(40deg) scale(1.6)', opacity: 0 }, { transform: 'rotate(-60deg) scale(1)', opacity: 1, offset: 0.6 }, { transform: 'rotate(-40deg)' }], { duration: 420, easing: 'cubic-bezier(.5,0,.6,1.4)', fill: 'both' });
+      setTimeout(() => { shake(root, 8, 260); sound.play('stamp'); }, 250);
+      wireSkip(el); this.el = el;
+    },
+    update(s2) {
+      const c2 = s2.data.court; if (!c2) return; setTimer(this.el.querySelector('.t'), left(s2.ends));
+      this.el.querySelector('.cwait').textContent = c2.votedN >= c2.of ? 'Everyone’s in. Verdict incoming!' : `${c2.votedN} of ${c2.of} have voted. Eyes on the TV.`;
+    },
+  };
+  // reveal: the drumroll lines up with the TV, then the verdict lands
+  return {
+    cls: 'center',
+    build(el) {
+      el.innerHTML = `${courtHead(c, 'THE VERDICT')}<div class="cdrum"><span class="stampgav">${GAVEL_SVG}</span><div class="hx">ORDER!</div><div class="sub">The court has reached a verdict… look at the TV!</div><div class="dots3"><i></i><i></i><i></i></div></div><div class="cres"></div>${s.isHost ? '<button class="btn next cnext" style="display:none">SHOW STANDINGS</button>' : ''}`;
+      const nx = el.querySelector('.cnext'); if (nx) nx.onclick = () => host('next');
+      el.querySelector('.t').textContent = '';
+      buzz([40, 80, 40, 80, 40, 80]);
+      this.el = el;
+      this.tm = setTimeout(() => this.land(), 2500);
+    },
+    land() {
+      const el = this.el; if (!el?.isConnected) return;
+      const v = c.verdict || { who: [], none: true };
+      el.querySelector('.cdrum').remove();
+      const nx = el.querySelector('.cnext'); if (nx) nx.style.display = '';
+      const box = el.querySelector('.cres');
+      const faces = (v.who || []).map((p) => `<span class="av" style="--c:${COLORS[p.color % 16]}">${avatarSVG(p.avatar, COLORS[p.color % 16])}</span>`).join('');
+      if (v.mine) {
+        box.innerHTML = `<div class="sub" style="font-family:Bungee;letter-spacing:.12em;color:#ffb000">THE COURT FINDS YOU</div><div class="vtitle">${esc(c.title)}</div><div class="hx" style="color:#b6ff00;text-shadow:0 0 20px #b6ff00">+<span class="cu">0</span></div>
+          ${v.who.length > 1 ? `<div class="sub">Shared with ${esc(v.who.filter((p) => p.id !== S.me.id).map((p) => p.name).join(', '))}${v.hung ? '. Hung jury!' : ''}</div>` : '<div class="sub">The room has spoken. Wear it with pride.</div>'}`;
+        countUp(box.querySelector('.cu'), v.pts, 900);
+        flash('#ffd400', 700); shake(root, 14, 420); sound.play('stamp'); sound.play('fanfare'); buzz([80, 40, 80, 40, 240]);
+        fx.confetti(140, ['#FFD400', '#FF8A00', '#fff', meCol()]); setTimeout(() => fx.fountain(fx.w / 2, fx.h, 70), 400);
+      } else if (!v.who.length) {
+        box.innerHTML = `<div class="hx" style="color:#ff66f5;text-shadow:0 0 20px #ff66f5">HUNG JURY</div><div class="sub">Nobody voted, so nobody scores. Next time, speak up!</div>`;
+        sound.play('nope'); buzz(120);
+      } else {
+        box.innerHTML = `<div class="sub" style="font-family:Bungee;letter-spacing:.12em;color:#ffb000">THE COURT FINDS</div><div class="cwin">${faces}</div><div class="h" style="color:#fff">${esc(v.who.map((p) => p.name).join(' & '))}</div><div class="vtitle">${esc(c.title)}</div>
+          <div class="sub">${v.hung ? 'Hung jury! Everyone tied gets ' : ''}+${v.pts} to the verdict.${v.myVotes ? ` You got ${v.myVotes} vote${v.myVotes > 1 ? 's' : ''} yourself.` : ''}</div>`;
+        sound.play('stamp'); setTimeout(() => sound.play('ding'), 200); buzz(60); shake(root, 8, 260);
+      }
+      box.firstElementChild?.animate([{ transform: 'scale(2)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 400, easing: 'cubic-bezier(.2,1.4,.4,1)' });
+    },
+    exit() { clearTimeout(this.tm); this.el = null; },
   };
 }
 

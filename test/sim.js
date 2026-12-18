@@ -14,7 +14,7 @@ let srvErr = '';
 srv.stderr.on('data', (d) => { srvErr += d; process.stderr.write('[server] ' + d); });
 const T0 = Date.now();
 const log = (...a) => console.log(`[${((Date.now() - T0) / 1000).toFixed(1).padStart(6)}s]`, ...a);
-const shared = {};
+const shared = { houseWords: true }; // bots drop a few harmless house words in the lobby, to exercise that path
 const stats = { tvMsgs: 0, tvBytes: 0, phoneMsgs: 0, ev: {}, phases: [], errors: [], maxTvGap: 0, results: {} };
 
 function sock(onMsg, onOpen) {

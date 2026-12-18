@@ -1,18 +1,22 @@
-// FREEZE! on the TV: a disco dance floor, a penguin DJ, every critter bopping to the beat. When the music
-// cuts, the lights die, FREEZE! slams in, a spotlight sweeps the floor and wobblers get zapped into ice
-// cubes that float up to the DJ crew balcony, where they drop distractions on whoever is left.
+// FREEZE! on the TV: musical statues, for real. Everyone gets up and dances while the penguin DJ plays.
+// The music cuts, a pose card slams onto the screen and the whole room has to hold it. Then every phone
+// votes on who moved; the most-voted dancer is zapped into an ice cube and floats up to the ICE JUDGES
+// balcony, where they keep voting. The last few strike their best statue in a pose-off for the crown.
 import { avatarImage, COLORS } from '../common/avatars.js';
 import { drawCrown } from '../common/crown.js';
+import { drawPose } from '../common/poses.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const W = 1920, H = 1080, CX = 960;
 const FLOOR_Y = 440; // top edge of the dance floor
-const ICE = '#7FF3FF', PINK = '#FF66F5';
-const WHY = { late: 'TOO LATE!', slow: 'SLOWEST!', wobble: 'WOBBLED!', slide: 'SLID!', shake: 'SHOOK!', fooled: 'FOOLED!', snooze: 'SNOOZED!', gone: 'WANDERED OFF' };
+const ICE = '#7FF3FF', PINK = '#FF66F5', GOLD = '#FFE600', INK = '#0b0620';
 const DISCO = ['#FF2E88', '#00E5FF', '#FFE600', '#B6FF00', '#A259FF', '#FF8A00', '#7FF3FF', '#FF66F5'];
 const ease = (k) => 1 - Math.pow(1 - Math.max(0, Math.min(1, k)), 3);
+const back = (k) => { k = Math.max(0, Math.min(1, k)); const c = 1.9; return 1 + (c + 1) * Math.pow(k - 1, 3) + c * Math.pow(k - 1, 2); };
 const lerp = (a, b, k) => a + (b - a) * k;
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 'S'}`;
 
+// Critters frozen solid: the avatar tinted icy, with a few frost cracks. Cached per avatar.
 // Critters frozen solid: the avatar tinted icy, with a few frost cracks. Cached per avatar.
 const frostCache = new Map();
 function frosted(p) {
@@ -42,17 +46,18 @@ function snowflake(x, cx, cy, r, rot = 0) {
   x.restore();
 }
 
+
 export default function freeze(ctx) {
-  let el, x, st = {}, t = 0, lastSub = '', lastSec = -1;
+  let el, x, st = {}, t = 0, lastSub = '', lastSec = -1, lastKey = '';
   let spots = [], pos = new Map(); // dancer id -> {x, y, sz, row, k}
-  let bpm = 112, beat0 = 0, music = false, cutB = 0, lightsOff = 0, flicker = 0, fakeT = 9, flash = 0;
-  let setB = new Map(); // id -> beat they froze on (their pose)
+  let bpm = 112, beat0 = 0, music = false, cutB = 0, lightsOff = 0, flash = 0;
   let renderT = 0;
-  const zaps = [], tempts = [], hypes = new Map(), notes = [], labels = [];
-  let crewIds = [], crewPos = new Map(), groove = {};
-  let spot = { x: CX, y: 760, tx: CX, ty: 760, lock: null }, holdT = 0, doneIds = null, winT = 0;
+  const zaps = [], hypes = new Map(), labels = [], leaving = new Set(); // leaving: iced, waiting for their zap
+  let crewIds = [], crewPos = new Map();
+  let poseNow = null, cardT = 0, voteT = 0, revealT = 0, tally = null, champId = null, doneIds = null, winT = 0, readyT = 0;
   const period = () => 60000 / bpm;
   const beatNow = () => (music ? (ctx.now() - beat0) / period() : cutB);
+  const stillSub = () => st.sub === 'freeze' || st.sub === 'vote' || st.sub === 'reveal';
 
   // ---------- layout ----------
   function layout(ids) {
@@ -89,27 +94,26 @@ export default function freeze(ctx) {
     layout(g.spots || g.alive);
     const cr = (g.crew || []).filter((id) => ctx.P(id));
     if (cr.join() !== crewIds.join()) crewLayout(cr);
-    groove = g.gr || {};
-    if (!music && g.music && g.sub !== 'cut' && g.sub !== 'hold') startMusic(g.bpm, g.beat0, false); // joined mid-song
+    if (!music && g.music && g.sub === 'dance') startMusic(g.bpm, g.beat0); // joined mid-song
     bpm = g.bpm || bpm;
+    if (g.pose) poseNow = g.pose;
+    if (g.tally) tally = g.tally;
     const left = g.alive.length;
-    el.querySelector('.top').innerHTML = `<span class="t">FREEZE!</span><span class="r">${g.round ? `ROUND ${g.round} · ` : ''}<b>${left}</b> DANCING${g.winN > 1 ? ` · TOP ${g.winN} WIN` : ''}</span>`;
+    const r = g.poseoff ? `<b>POSE-OFF</b> · ${left} FINALISTS` : `${g.round ? `ROUND ${g.round} OF ${g.maxRounds} · ` : ''}<b>${left}</b> DANCING`;
+    const key = r;
+    if (key !== lastKey) { lastKey = key; el.querySelector('.top').innerHTML = `<span class="t">FREEZE!</span><span class="r">${r}</span>`; }
     if (g.sub !== lastSub) {
       lastSub = g.sub;
-      if (g.sub === 'ready') {
-        ctx.banner(`FREEZE!<small>TAP TO THE BEAT · MUSIC STOPS? THUMB DOWN, HOLD STILL</small>`, ICE, { size: 170, top: 330 });
-        ctx.sound.play('whoosh');
-      }
+      if (g.sub === 'ready') { readyT = 0; ctx.sound.play('whoosh'); }
+      if (g.sub === 'dance' || g.sub === 'ready' || g.sub === 'final') { tally = null; champId = null; }
     }
   }
-  function startMusic(b, at, resume) {
+  function startMusic(b, at) {
     bpm = b || bpm; beat0 = at || ctx.now(); music = true; lightsOff = 0;
     const delay = Math.max(0, (beat0 - ctx.now()) / 1000);
     ctx.sound.groove('freeze', { bpm, at: delay });
-    if (resume) ctx.sound.play('crash');
   }
   function cutMusic() { cutB = (ctx.now() - beat0) / period(); music = false; ctx.sound.cut(); }
-
   // ---------- drawing ----------
   function drawRoom(b, dt) {
     // back wall
@@ -247,22 +251,23 @@ export default function freeze(ctx) {
     // the balcony rails
     for (const s of [-1, 1]) {
       const cx = s < 0 ? 270 : 1650;
-      x.fillStyle = '#140834cc'; x.strokeStyle = PINK; x.lineWidth = 4; x.shadowColor = PINK; x.shadowBlur = 14;
+      x.fillStyle = '#140834cc'; x.strokeStyle = ICE; x.lineWidth = 4; x.shadowColor = ICE; x.shadowBlur = 14;
       x.beginPath(); x.roundRect(cx - 220, 380, 440, 26, 12); x.fill(); x.stroke(); x.shadowBlur = 0;
-      x.font = '26px Bungee'; x.textAlign = 'center'; x.fillStyle = crewIds.length ? PINK : '#ff66f566';
-      x.fillText('DJ CREW', cx, 186);
-      x.strokeStyle = '#ff66f544'; x.lineWidth = 2; x.setLineDash([6, 8]); x.beginPath(); x.moveTo(cx - 200, 200); x.lineTo(cx + 200, 200); x.stroke(); x.setLineDash([]);
+      x.font = '26px Bungee'; x.textAlign = 'center'; x.fillStyle = crewIds.length ? ICE : '#7ff3ff66';
+      x.fillText('ICE JUDGES', cx, 186);
+      x.strokeStyle = '#7ff3ff44'; x.lineWidth = 2; x.setLineDash([6, 8]); x.beginPath(); x.moveTo(cx - 200, 200); x.lineTo(cx + 200, 200); x.stroke(); x.setLineDash([]);
     }
-    if (!crewIds.length) { x.font = '22px Bungee'; x.fillStyle = '#c9b8ff66'; x.fillText('ZAPPED PLAYERS', 270, 330); x.fillText('JOIN UP HERE', 1650, 330); }
+    if (!crewIds.length) { x.font = '22px Bungee'; x.fillStyle = '#c9b8ff66'; x.fillText('ICED PLAYERS', 270, 330); x.fillText('JUDGE FROM HERE', 1650, 330); }
     for (const id of crewIds) {
       const p = ctx.P(id), cp = crewPos.get(id); if (!p || !cp) continue;
-      if (zaps.some((z) => z.id === id && z.t < z.dur)) continue; // still flying up in its ice cube
+      if (leaving.has(id) || zaps.some((z) => z.id === id && z.t < z.dur)) continue; // still on the floor, or flying up in its ice cube
       const img = avatarImage(p.avatar, COLORS[p.color % 16]);
       const h = hypes.get(id) || 0, hk = Math.max(0, 1 - (t - h) / 0.45);
       const hop = music ? Math.abs(Math.sin(Math.PI * (b + cp.x * 0.003))) * 8 : 0;
       const y = cp.y - hop - Math.sin(hk * Math.PI) * 30, sz = cp.sz * (1 + hk * 0.15);
       if (hk > 0) { x.fillStyle = COLORS[p.color % 16] + '44'; x.beginPath(); x.arc(cp.x, y, sz * 0.62, 0, 7); x.fill(); }
       if (img.complete && img.naturalWidth) x.drawImage(img, cp.x - sz / 2, y - sz / 2 - 18, sz, sz);
+      if (st.sub === 'vote' && (st.voted || []).includes(id)) tick(cp.x + sz * 0.36, y - sz * 0.52, 15);
     }
   }
   function pose(d, b, frozen) {
@@ -277,46 +282,60 @@ export default function freeze(ctx) {
   }
   function drawDancers(b) {
     const zapped = new Set(zaps.map((z) => z.id));
-    const list = spots.filter((id) => (st.alive || []).includes(id) && !zapped.has(id) && pos.has(id)).sort((a, c) => pos.get(a).y - pos.get(c).y);
+    const list = spots.filter((id) => ((st.alive || []).includes(id) || leaving.has(id)) && !zapped.has(id) && pos.has(id)).sort((a, c) => pos.get(a).y - pos.get(c).y);
+    const voted = new Set(st.sub === 'vote' ? st.voted || [] : []);
+    const still = !music && stillSub();
     const tags = [];
     for (const id of list) {
       const p = ctx.P(id), d = pos.get(id); if (!p) continue;
-      const frozen = !music && setB.has(id);
-      const pb = frozen ? setB.get(id) : b;
-      const ps = pose(d, pb + d.k * 0.13, frozen), sz = d.sz;
-      const gl = groove[id] || 0, col = COLORS[p.color % 16];
-      // shadow + groove aura
+      const out = st.sub === 'reveal' && (st.iced || []).includes(id);
+      const h = hypes.get(id) || 0, hk = Math.max(0, 1 - (t - h) / 0.45);
+      const ps = still ? pose(d, cutB + d.k * 0.13, true) : pose(d, b + d.k * 0.13, false), sz = d.sz;
+      const col = COLORS[p.color % 16];
+      const lift = -Math.sin(hk * Math.PI) * 18;
+      // shadow
       x.fillStyle = 'rgba(0,0,0,.45)'; x.beginPath(); x.ellipse(d.x, d.y + sz * 0.42, sz * 0.36 * (1 + ps.dy / 200), 12, 0, 0, 7); x.fill();
-      if (gl && music) {
-        x.save(); x.globalCompositeOperation = 'lighter'; x.fillStyle = col + (gl >= 3 ? '66' : gl === 2 ? '44' : '26');
-        x.beginPath(); x.arc(d.x + ps.dx, d.y + ps.dy, sz * (0.55 + 0.05 * Math.sin(t * 8)), 0, 7); x.fill(); x.restore();
-        if (gl >= 2) for (let i = 0; i < gl + 1; i++) { const a = t * 3 + i * (Math.PI * 2 / (gl + 1)); x.fillStyle = i % 2 ? '#fff' : col; star(x, d.x + ps.dx + Math.cos(a) * sz * 0.6, d.y + ps.dy + Math.sin(a) * sz * 0.3 - sz * 0.25, 9, a); }
+      if (still) { // a cold halo while they hold the pose
+        x.save(); x.globalCompositeOperation = 'lighter'; x.fillStyle = out ? '#7ff3ff40' : '#7ff3ff1c';
+        x.beginPath(); x.arc(d.x, d.y, sz * 0.58, 0, 7); x.fill(); x.restore();
       }
-      x.save(); x.translate(d.x + ps.dx, d.y + ps.dy + sz * 0.42); x.rotate(ps.rot); x.scale(ps.sx, ps.sy);
-      const img = frozen ? frosted(p) || avatarImage(p.avatar, col) : avatarImage(p.avatar, col);
+      x.save(); x.translate(d.x + ps.dx, d.y + ps.dy + sz * 0.42 + lift); x.rotate(ps.rot); x.scale(ps.sx, ps.sy);
+      const img = out ? frosted(p) || avatarImage(p.avatar, col) : avatarImage(p.avatar, col);
       if (img && (img.width || img.naturalWidth) && (img.complete !== false)) x.drawImage(img, -sz / 2, -sz * 0.92, sz, sz);
-      if (p.crown) drawCrown(x, 0, -sz * 0.92 + 6, sz * 0.5, t);
+      if (p.crown || id === champId) drawCrown(x, 0, -sz * 0.92 + 6, sz * (id === champId ? 0.62 : 0.5), t);
       x.restore();
-      if (frozen) { x.strokeStyle = '#ffffffcc'; x.lineWidth = 3; snowflake(x, d.x + sz * 0.38, d.y - sz * 0.5, 13, t * 0.3); }
-      tags.push([p.name.slice(0, 10), d.x, d.y + sz * 0.62, Math.round(sz * 0.13), frozen ? '#dff9ff' : col]);
+      if (still && !out) { x.strokeStyle = '#ffffffcc'; x.lineWidth = 3; snowflake(x, d.x + sz * 0.38, d.y - sz * 0.5, 12, t * 0.3); }
+      if (voted.has(id)) tick(d.x - sz * 0.4, d.y - sz * 0.55, sz * 0.12);
+      tags.push([p.name.slice(0, 10), d.x, d.y + sz * 0.62, Math.round(sz * 0.13), still ? '#dff9ff' : col]);
     }
     // name tags last, so the row in front never hides the row behind's names
-    x.textAlign = 'center'; x.lineWidth = 6; x.strokeStyle = '#0b0620';
+    x.textAlign = 'center'; x.lineWidth = 6; x.strokeStyle = INK;
     for (const [nm, tx, ty, fs, c] of tags) { x.font = `${fs}px Bungee`; x.strokeText(nm, tx, ty); x.fillStyle = c; x.fillText(nm, tx, ty); }
+    if (tally && st.sub === 'reveal') drawTally(list);
   }
-  function drawSpotlight(dt) {
-    if (music || st.sub === 'ready') return;
-    holdT += dt;
-    if (spot.lock && t - spot.lock.at < 0.9) { const d = pos.get(spot.lock.id); if (d) { spot.tx = d.x; spot.ty = d.y + d.sz * 0.3; } }
-    else { spot.tx = CX + Math.sin(holdT * 0.9) * 620; spot.ty = 780 + Math.sin(holdT * 1.7) * 140; }
-    spot.x += (spot.tx - spot.x) * Math.min(1, dt * 5); spot.y += (spot.ty - spot.y) * Math.min(1, dt * 5);
-    x.fillStyle = 'rgba(4,8,30,.5)'; x.fillRect(0, FLOOR_Y - 10, W, H - FLOOR_Y + 10); // the room goes dark
-    x.save(); x.globalCompositeOperation = 'lighter';
-    const g = x.createLinearGradient(CX, 100, spot.x, spot.y); g.addColorStop(0, 'rgba(230,250,255,.45)'); g.addColorStop(1, 'rgba(180,240,255,.12)');
-    x.fillStyle = g; x.beginPath(); x.moveTo(CX - 16, 140); x.lineTo(CX + 16, 140); x.lineTo(spot.x + 150, spot.y); x.lineTo(spot.x - 150, spot.y); x.closePath(); x.fill();
-    const rg = x.createRadialGradient(spot.x, spot.y, 10, spot.x, spot.y, 170); rg.addColorStop(0, 'rgba(255,255,255,.35)'); rg.addColorStop(1, 'rgba(255,255,255,0)');
-    x.fillStyle = rg; x.beginPath(); x.ellipse(spot.x, spot.y, 170, 60, 0, 0, 7); x.fill();
-    x.restore();
+  // a little round "voted" badge, so everyone can see who still has to vote (never who they voted for)
+  function tick(cx, cy, r) {
+    x.fillStyle = '#B6FF00'; x.strokeStyle = INK; x.lineWidth = 4;
+    x.beginPath(); x.arc(cx, cy, r, 0, 7); x.fill(); x.stroke();
+    x.strokeStyle = INK; x.lineWidth = Math.max(3, r * 0.28); x.lineCap = 'round'; x.lineJoin = 'round';
+    x.beginPath(); x.moveTo(cx - r * 0.45, cy + r * 0.02); x.lineTo(cx - r * 0.1, cy + r * 0.38); x.lineTo(cx + r * 0.5, cy - r * 0.35); x.stroke();
+  }
+  // The votes each dancer got, popping in one by one after the reveal: the room sees the verdict build.
+  function drawTally(list) {
+    const order = list.slice().sort((a, c) => (tally[a] || 0) - (tally[c] || 0));
+    order.forEach((id, i) => {
+      const n = tally[id] || 0, d = pos.get(id); if (!d || !(id in tally) || !n) return; // zero votes: no badge, just the green sparkle
+      const k = back((revealT - i * 0.12) / 0.35); if (k <= 0) return;
+      const iced = (st.iced || []).includes(id), poseoff = st.poseoff;
+      const cx = d.x + d.sz * 0.42, cy = d.y - d.sz * 0.5, r = 22 + Math.min(n, 8) * 2.5;
+      const col = poseoff ? (id === champId ? GOLD : '#ffffff') : iced ? ICE : n ? PINK : '#B6FF00';
+      x.save(); x.translate(cx, cy); x.scale(k, k);
+      x.fillStyle = INK; x.beginPath(); x.arc(3, 5, r + 4, 0, 7); x.fill();
+      x.fillStyle = col; x.strokeStyle = INK; x.lineWidth = 5; x.shadowColor = col; x.shadowBlur = iced || id === champId ? 26 : 8;
+      x.beginPath(); x.arc(0, 0, r, 0, 7); x.fill(); x.stroke(); x.shadowBlur = 0;
+      x.fillStyle = INK; x.textAlign = 'center'; x.font = `${Math.round(r * 1.05)}px Bungee`; x.fillText(String(n), 0, r * 0.36);
+      x.restore();
+    });
   }
   function drawZaps(dt) {
     for (let i = zaps.length - 1; i >= 0; i--) {
@@ -358,52 +377,6 @@ export default function freeze(ctx) {
     }
   }
   // Distractions the DJ crew drop on a dancer: a bee, an air horn or a fake drum beat, flying in from the balcony.
-  function drawTempts(dt) {
-    for (let i = tempts.length - 1; i >= 0; i--) {
-      const m = tempts[i]; m.t += dt;
-      const d = pos.get(m.to), from = crewPos.get(m.from) || { x: m.fx, y: 360 };
-      if (!d || m.t > 2.6) { tempts.splice(i, 1); continue; }
-      const fly = ease(m.t / 0.55), hx = d.x, hy = d.y - d.sz * 0.75;
-      let px = lerp(from.x, hx, fly), py = lerp(from.y, hy, fly) - Math.sin(fly * Math.PI) * 160;
-      if (m.t > 0.55) { const k = m.t - 0.55; px = hx + Math.cos(k * 7) * d.sz * 0.45; py = hy + Math.sin(k * 11) * 26; }
-      if (!m.sounded && m.t > 0.5) { m.sounded = true; ctx.sound.play(m.kind); }
-      const a = m.t > 2.3 ? (2.6 - m.t) / 0.3 : 1;
-      x.save(); x.globalAlpha = Math.max(0, a); x.translate(px, py);
-      if (m.kind === 'bee') {
-        x.rotate(Math.sin(m.t * 12) * 0.3);
-        x.fillStyle = '#ffffffcc'; for (const s of [-1, 1]) { x.beginPath(); x.ellipse(s * 6, -18 + Math.sin(m.t * 60) * 3, 10, 16, s * 0.5, 0, 7); x.fill(); }
-        x.fillStyle = '#FFE600'; x.strokeStyle = '#140a2e'; x.lineWidth = 4; x.beginPath(); x.ellipse(0, 0, 26, 19, 0, 0, 7); x.fill(); x.stroke();
-        x.fillStyle = '#140a2e'; x.fillRect(-8, -18, 7, 36); x.fillRect(6, -17, 7, 34);
-        x.beginPath(); x.arc(20, -4, 3, 0, 7); x.fill();
-      } else if (m.kind === 'horn') {
-        x.rotate(-0.3 + Math.sin(m.t * 20) * 0.08);
-        x.fillStyle = '#FF2E88'; x.strokeStyle = '#140a2e'; x.lineWidth = 4;
-        x.beginPath(); x.roundRect(-30, -10, 26, 32, 8); x.fill(); x.stroke();
-        x.fillStyle = '#FFE600'; x.beginPath(); x.moveTo(-6, -4); x.lineTo(30, -24); x.lineTo(30, 22); x.lineTo(-6, 10); x.closePath(); x.fill(); x.stroke();
-        if (m.t > 0.55) { x.strokeStyle = '#fff'; x.lineWidth = 4; for (let k = 0; k < 3; k++) { const r = 14 + ((m.t * 90 + k * 14) % 42); x.globalAlpha = Math.max(0, a * (1 - r / 56)); x.beginPath(); x.arc(30, 0, r, -0.7, 0.7); x.stroke(); } }
-      } else {
-        const bump = m.t > 0.55 ? Math.abs(Math.sin((m.t - 0.55) * Math.PI / 0.27)) * -14 : 0;
-        x.translate(0, bump);
-        x.fillStyle = '#A259FF'; x.strokeStyle = '#140a2e'; x.lineWidth = 4;
-        x.beginPath(); x.ellipse(0, 10, 28, 10, 0, 0, 7); x.fill(); x.stroke(); x.fillRect(-28, -10, 56, 20); x.strokeRect(-28, -10, 56, 20);
-        x.fillStyle = '#E8F4FF'; x.beginPath(); x.ellipse(0, -10, 28, 10, 0, 0, 7); x.fill(); x.stroke();
-        if (m.t > 0.55) { x.font = '22px Bungee'; x.textAlign = 'center'; x.fillStyle = '#FFE600'; x.fillText('BOOM BOOM', 0, -32); }
-      }
-      x.restore();
-      // whose idea it was: their critter face trails the sticker
-      const fp = ctx.P(m.from);
-      if (fp && m.t < 2.3) { const img = avatarImage(fp.avatar, COLORS[fp.color % 16]); if (img.complete && img.naturalWidth) { x.globalAlpha = 0.9; x.drawImage(img, px - 64, py - 4, 40, 40); x.globalAlpha = 1; } }
-    }
-  }
-  function drawNotes(dt) {
-    for (let i = notes.length - 1; i >= 0; i--) {
-      const n = notes[i]; n.t += dt; if (n.t > 1.4) { notes.splice(i, 1); continue; }
-      x.globalAlpha = 1 - n.t / 1.4; x.fillStyle = n.c; x.strokeStyle = n.c; x.lineWidth = 4;
-      const nx = n.x + Math.sin(n.t * 6) * 12, ny = n.y - n.t * 90;
-      x.beginPath(); x.ellipse(nx, ny, 9, 7, -0.4, 0, 7); x.fill(); x.beginPath(); x.moveTo(nx + 8, ny); x.lineTo(nx + 8, ny - 28); x.lineTo(nx + 20, ny - 22); x.stroke();
-      x.globalAlpha = 1;
-    }
-  }
   function drawLabels(dt) {
     for (let i = labels.length - 1; i >= 0; i--) {
       const l = labels[i]; l.t += dt; if (l.t > l.life) { labels.splice(i, 1); continue; }
@@ -424,8 +397,117 @@ export default function freeze(ctx) {
       x.restore();
     }
   }
+  // ---------- the big cards over the DJ booth ----------
+  function panel(px, py, pw, ph, edge, k = 1) {
+    x.save(); x.translate(px + pw / 2, py + ph / 2); x.scale(k, k); x.translate(-pw / 2, -ph / 2);
+    x.fillStyle = INK; x.beginPath(); x.roundRect(8, 12, pw, ph, 34); x.fill();
+    const g = x.createLinearGradient(0, 0, 0, ph); g.addColorStop(0, '#1d1150'); g.addColorStop(1, '#0d0830');
+    x.fillStyle = g; x.strokeStyle = edge; x.lineWidth = 7; x.shadowColor = edge; x.shadowBlur = 34;
+    x.beginPath(); x.roundRect(0, 0, pw, ph, 34); x.fill(); x.stroke(); x.shadowBlur = 0;
+    x.restore();
+  }
+  function ring(cx, cy, r, frac, col) {
+    x.lineCap = 'round'; x.lineWidth = 14; x.strokeStyle = '#ffffff1f'; x.beginPath(); x.arc(cx, cy, r, 0, 7); x.stroke();
+    x.strokeStyle = col; x.shadowColor = col; x.shadowBlur = 14; x.beginPath(); x.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0, frac)); x.stroke(); x.shadowBlur = 0;
+  }
+  function secsLeft() { return st.ends ? Math.max(0, (st.ends - ctx.now()) / 1000) : 0; }
+  function text(s, tx, ty, size, col, align = 'left', glow = 0) {
+    x.font = `${size}px Bungee`; x.textAlign = align; x.lineWidth = Math.max(5, size * 0.14); x.strokeStyle = INK; x.lineJoin = 'round';
+    x.strokeText(s, tx, ty); x.fillStyle = col; if (glow) { x.shadowColor = col; x.shadowBlur = glow; } x.fillText(s, tx, ty); x.shadowBlur = 0;
+  }
+  function fit(s, size, maxW) { x.font = `${size}px Bungee`; const w = x.measureText(s).width; return w > maxW ? Math.floor(size * maxW / w) : size; }
+  // The pose to copy: a stick figure, its name and a tip, with the seconds left to get into it.
+  function drawPoseCard(dt) {
+    if (!poseNow || !(st.sub === 'freeze' || st.sub === 'vote' || st.sub === 'reveal')) return;
+    cardT += dt;
+    const big = st.sub === 'freeze';
+    const k = big ? back(cardT / 0.4) : 1;
+    if (big) {
+      const pw = 980, ph = 400, px = CX - pw / 2, py = 58;
+      const edge = st.poseoff ? GOLD : ICE;
+      panel(px, py, pw, ph, edge, k);
+      x.save(); x.translate(CX, py + ph / 2); x.scale(k, k); x.translate(-CX, -(py + ph / 2));
+      // the figure on a glowing disc
+      const fx = px + 200, fy = py + ph / 2 + 6;
+      const rg = x.createRadialGradient(fx, fy, 20, fx, fy, 170); rg.addColorStop(0, edge + '55'); rg.addColorStop(1, edge + '00');
+      x.fillStyle = rg; x.beginPath(); x.arc(fx, fy, 170, 0, 7); x.fill();
+      const wob = Math.sin(cardT * 3) * 0.03;
+      x.save(); x.translate(fx, fy); x.rotate(wob); drawPose(x, poseNow.id, 0, 0, 2.55, '#ffffff', INK, edge); x.restore();
+      const tx = px + 400, maxW = pw - 420 - 150;
+      text(st.poseoff ? 'POSE-OFF! STRIKE' : 'FREEZE LIKE A', tx, py + 92, 36, edge);
+      const nm = poseNow.name, ns = fit(nm, 92, maxW);
+      text(nm, tx, py + 92 + ns + 14, ns, '#ffffff', 'left', 18);
+      x.font = '700 34px Rubik'; x.fillStyle = '#e7dcff'; x.textAlign = 'left'; x.fillText(poseNow.hint, tx, py + 92 + ns + 74);
+      x.font = '800 26px Rubik'; x.fillStyle = edge; x.fillText('HOLD IT. EVERYONE IS WATCHING', tx, py + ph - 42);
+      const left = secsLeft(), tot = 5;
+      ring(px + pw - 92, py + 92, 52, left / tot, edge);
+      text(String(Math.ceil(left)), px + pw - 92, py + 112, 54, '#ffffff', 'center');
+      x.restore();
+    } else {
+      // small reminder card up in the left corner while the room votes
+      const pw = 330, ph = 150, px = 46, py = 112;
+      panel(px, py, pw, ph, st.poseoff ? GOLD : ICE);
+      drawPose(x, poseNow.id, px + 70, py + ph / 2 + 4, 0.92, '#ffffff', INK, null);
+      const nm = poseNow.name, ns = fit(nm, 30, pw - 150);
+      text('THE POSE', px + 138, py + 52, 20, st.poseoff ? GOLD : ICE);
+      text(nm, px + 138, py + 62 + ns, ns, '#ffffff');
+    }
+  }
+  function drawVotePanel(dt) {
+    if (st.sub !== 'vote') return;
+    voteT += dt;
+    const k = back(voteT / 0.35), pw = 900, ph = 300, px = CX - pw / 2, py = 96;
+    const edge = st.poseoff ? GOLD : PINK;
+    panel(px, py, pw, ph, edge, k);
+    x.save(); x.translate(CX, py + ph / 2); x.scale(k, k); x.translate(-CX, -(py + ph / 2));
+    const title = st.poseoff ? 'BEST STATUE?' : 'WHO MOVED?';
+    text(title, CX, py + 120, 104, '#ffffff', 'center', 26);
+    x.font = '800 32px Rubik'; x.fillStyle = '#e7dcff'; x.textAlign = 'center';
+    x.fillText(st.poseoff ? 'Vote on your phone. You can’t pick yourself' : 'Snitch on your phone. Most votes turns to ice', CX, py + 176);
+    // who has voted: a bar that fills, and the clock
+    const n = st.votedN || 0, m = Math.max(1, st.voterN || 1), bw = 560, bx = CX - bw / 2 - 40, by = py + 214;
+    x.fillStyle = '#ffffff1a'; x.beginPath(); x.roundRect(bx, by, bw, 40, 20); x.fill();
+    x.fillStyle = '#B6FF00'; x.shadowColor = '#B6FF00'; x.shadowBlur = 14; x.beginPath(); x.roundRect(bx, by, Math.max(40, bw * n / m), 40, 20); x.fill(); x.shadowBlur = 0;
+    text(`${n} / ${m} VOTED`, bx + bw / 2, by + 30, 26, '#ffffff', 'center');
+    const left = secsLeft();
+    ring(bx + bw + 90, by + 20, 34, left / 10, edge);
+    text(String(Math.ceil(left)), bx + bw + 90, by + 34, 36, '#ffffff', 'center');
+    x.restore();
+  }
+  // Before the first song: the three rules, big enough to read from the couch.
+  function drawRules(dt) {
+    if (st.sub !== 'ready') return;
+    readyT += dt;
+    const steps = [
+      ['DANCE', 'Music on: get up and dance. Phones down', PINK, 'note'],
+      ['FREEZE', 'Music stops: copy the pose on the TV', ICE, 'pose'],
+      ['SNITCH', 'Vote on your phone for who moved', GOLD, 'eye'],
+    ];
+    const cw = 520, ch = 330, gap = 40, x0 = CX - (cw * 3 + gap * 2) / 2, y0 = 120;
+    steps.forEach(([h, s, c, ic], i) => {
+      const k = back((readyT - 0.2 - i * 0.22) / 0.4); if (k <= 0) return;
+      const px = x0 + i * (cw + gap);
+      panel(px, y0, cw, ch, c, k);
+      x.save(); x.translate(px + cw / 2, y0 + ch / 2); x.scale(k, k); x.translate(-(px + cw / 2), -(y0 + ch / 2));
+      text(String(i + 1), px + 46, y0 + 76, 56, c, 'center', 16);
+      const ix = px + cw / 2, iy = y0 + 118;
+      if (ic === 'pose') drawPose(x, 'hero', ix, iy, 1.05, '#ffffff', INK, c);
+      else if (ic === 'note') { // a bouncing music note
+        const bo = Math.abs(Math.sin(t * 5)) * -12; x.fillStyle = c; x.strokeStyle = c; x.lineWidth = 12; x.shadowColor = c; x.shadowBlur = 18;
+        x.beginPath(); x.ellipse(ix - 34, iy + 40 + bo, 28, 21, -0.4, 0, 7); x.ellipse(ix + 40, iy + 24 + bo, 28, 21, -0.4, 0, 7); x.fill();
+        x.beginPath(); x.moveTo(ix - 10, iy + 40 + bo); x.lineTo(ix - 10, iy - 50 + bo); x.lineTo(ix + 64, iy - 66 + bo); x.lineTo(ix + 64, iy + 24 + bo); x.stroke(); x.shadowBlur = 0;
+      } else { // an eye that looks around
+        x.fillStyle = '#ffffff'; x.strokeStyle = c; x.lineWidth = 9; x.shadowColor = c; x.shadowBlur = 18;
+        x.beginPath(); x.moveTo(ix - 90, iy); x.quadraticCurveTo(ix, iy - 82, ix + 90, iy); x.quadraticCurveTo(ix, iy + 82, ix - 90, iy); x.closePath(); x.fill(); x.stroke(); x.shadowBlur = 0;
+        const lx = Math.sin(t * 1.8) * 26; x.fillStyle = INK; x.beginPath(); x.arc(ix + lx, iy, 30, 0, 7); x.fill(); x.fillStyle = '#fff'; x.beginPath(); x.arc(ix + lx + 9, iy - 10, 8, 0, 7); x.fill();
+      }
+      text(h, px + cw / 2, y0 + 254, 58, c, 'center', 14);
+      x.font = '700 26px Rubik'; x.fillStyle = '#ffffff'; x.textAlign = 'center'; x.fillText(s, px + cw / 2, y0 + 298);
+      x.restore();
+    });
+  }
   function draw(dt) {
-    t += dt; flash = Math.max(0, flash - dt * 2.2); lightsOff = Math.max(0, lightsOff - dt); fakeT += dt;
+    t += dt; flash = Math.max(0, flash - dt * 2.2); lightsOff = Math.max(0, lightsOff - dt); revealT += dt;
     const g = st; if (!g.alive) return;
     const b = beatNow();
     x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1; x.shadowBlur = 0; x.globalCompositeOperation = 'source-over';
@@ -434,27 +516,20 @@ export default function freeze(ctx) {
     drawBooth(b);
     drawCrew(b);
     drawFloor(b);
-    drawSpotlight(dt);
+    if (!music && stillSub()) { x.fillStyle = 'rgba(4,8,30,.28)'; x.fillRect(0, FLOOR_Y - 10, W, H - FLOOR_Y + 10); } // the room goes cold
     drawWinners(dt);
     drawDancers(b);
     drawZaps(dt);
-    drawTempts(dt);
-    drawNotes(dt);
+    drawRules(dt);
+    drawPoseCard(dt);
+    drawVotePanel(dt);
     drawLabels(dt);
     if (lightsOff > 0) { x.fillStyle = `rgba(2,4,16,${Math.min(0.75, lightsOff * 3)})`; x.fillRect(0, 0, W, H); }
     if (flash > 0) { x.fillStyle = `rgba(220,250,255,${flash * 0.75})`; x.fillRect(0, 0, W, H); }
-    if (fakeT < 0.42 && Math.random() < 0.5) { x.fillStyle = 'rgba(0,0,0,.55)'; x.fillRect(0, 0, W, H); }
-    // music notes float off good dancers on the beat
-    if (music && Math.floor(b) !== drawNotes.lastBeat) {
-      drawNotes.lastBeat = Math.floor(b);
-      for (const id of g.alive) if ((groove[id] || 0) >= 1 && Math.random() < 0.6) { const d = pos.get(id), p = ctx.P(id); if (d && p) notes.push({ x: d.x + (Math.random() - 0.5) * d.sz * 0.6, y: d.y - d.sz * 0.7, t: 0, c: COLORS[p.color % 16] }); }
-    }
-    if (g.sub === 'ready' && g.ends) { const sec = Math.ceil((g.ends - ctx.now()) / 1000); if (sec !== lastSec && sec > 0 && sec <= 3) { lastSec = sec; ctx.sound.play('beep'); ctx.fx.text(String(sec), CX, 640, { color: ICE, size: 160, life: 0.9 }); } } else lastSec = -1;
-  }
-  function freezeBanner() {
-    const b = ctx.banner(`FREEZE!`, ICE, { size: 230, top: 300 });
-    b.classList.add('fzban');
-    for (let i = 0; i < 6; i++) ctx.fx.burst(300 + i * 264, 420, { n: 16, colors: [ICE, '#fff'], speed: 700, shape: 'spark', size: 7, gravity: 400 });
+    if (g.ends && (g.sub === 'ready' || g.sub === 'freeze' || g.sub === 'vote')) {
+      const sec = Math.ceil((g.ends - ctx.now()) / 1000);
+      if (sec !== lastSec && sec > 0 && sec <= 3) { lastSec = sec; ctx.sound.play(g.sub === 'vote' ? 'tick' : 'beep'); if (g.sub === 'ready') ctx.fx.text(String(sec), CX, 640, { color: ICE, size: 160, life: 0.9 }); }
+    } else lastSec = -1;
   }
   return {
     enter(root, s) {
@@ -463,66 +538,68 @@ export default function freeze(ctx) {
       el.innerHTML = `<canvas class="gcv" width="${W}" height="${H}"></canvas><div class="top"></div>`;
       root.appendChild(el); x = el.querySelector('canvas').getContext('2d');
       const g = s.game || {};
-      if (g.music) { bpm = g.bpm; beat0 = g.beat0; music = false; } else { ctx.sound.cut(); music = false; cutB = 0; }
+      ctx.sound.cut(); music = false; cutB = 0;
+      if (g.bpm) { bpm = g.bpm; beat0 = g.beat0 || 0; }
       hud(s);
-      if (g.sub === 'cut' || g.sub === 'hold') for (const id of g.alive || []) setB.set(id, 0);
+      if (g.sub === 'done' && g.champ) { doneIds = [g.champ.id]; champId = g.champ.id; }
     },
     update(s) { hud(s); },
-    exit() { ctx.bg.on = true; },
+    exit() { ctx.bg.on = true; ctx.sound.cut(); },
     event(m) {
-      if (m.k === 'music') { startMusic(m.bpm, m.beat0, false); ctx.banner('DANCE!', PINK, { size: 190, top: 330 }); ctx.sound.play('go'); }
-      else if (m.k === 'resume') {
-        setB.clear(); spot.lock = null; holdT = 0;
-        for (const m2 of tempts) m2.t = Math.max(m2.t, 2.3); // the tricks fade as the music comes back
-        startMusic(m.bpm, m.beat0, true);
-        flash = 0.5;
-        for (const id of st.alive || []) { const d = pos.get(id); if (d) ctx.fx.burst(d.x, d.y - d.sz * 0.3, { n: 14, colors: [PINK, ICE, '#FFE600'], speed: 420, size: 9 }); }
-        if (m.speedUp) setTimeout(() => ctx.banner(`SPEED UP!<small>${m.bpm} BEATS A MINUTE</small>`, '#FFE600', { size: 150, top: 330 }), 250);
-        else ctx.banner('DANCE!', PINK, { size: 150, top: 360 });
+      if (m.k === 'music') {
+        doneIds = null; tally = null; champId = null; poseNow = null; leaving.clear();
+        startMusic(m.bpm, m.beat0);
+        const first = m.round === 1;
+        ctx.banner(m.poseoff ? 'POSE-OFF!<small>LAST DANCE. THEN YOUR BEST STATUE</small>' : first ? 'DANCE!<small>PHONES DOWN. EYES ON THE TV</small>' : m.bpm >= 130 ? `FASTER!<small>${m.bpm} BEATS A MINUTE</small>` : 'DANCE!', m.poseoff ? GOLD : PINK, { size: 170, top: 330 });
+        ctx.sound.play('go');
       } else if (m.k === 'cut') {
         cutMusic(); ctx.sound.play('scratch');
-        setB.clear(); for (const id of m.set || []) setB.set(id, cutB);
-        flash = 1; lightsOff = 0.18; ctx.fx.shake(18, 0.35); holdT = 0;
-        freezeBanner();
-      } else if (m.k === 'fzSet') {
-        if (!setB.has(m.id)) { setB.set(m.id, beatNow()); const d = pos.get(m.id); if (d) { ctx.fx.burst(d.x, d.y - d.sz * 0.4, { n: 10, colors: [ICE, '#fff'], speed: 260, size: 5, shape: 'spark' }); } ctx.sound.play('tick', { hi: Math.random() < 0.5 }); }
-      } else if (m.k === 'lock') {
-        for (const id of st.alive || []) if (!setB.has(id)) setB.set(id, cutB);
-      } else if (m.k === 'fake') {
-        ctx.sound.play('scratch'); ctx.sound.skip(420); fakeT = 0; lightsOff = 0.42;
-        setTimeout(() => { const b = ctx.banner('JUST KIDDING!', PINK, { size: 140, top: 340 }); b.classList.add('fzwink'); }, 430);
+        poseNow = m.pose; cardT = 0; flash = 1; lightsOff = 0.18; ctx.fx.shake(18, 0.35);
+        setTimeout(() => ctx.sound.play('stamp'), 120);
+        for (let i = 0; i < 6; i++) ctx.fx.burst(300 + i * 264, 470, { n: 14, colors: [ICE, '#fff'], speed: 700, shape: 'spark', size: 7, gravity: 400 });
+      } else if (m.k === 'vote') {
+        voteT = 0; ctx.sound.play('whoosh');
+      } else if (m.k === 'voted') {
+        hypes.set(m.id, t); ctx.sound.play('tick', { hi: Math.random() < 0.5 });
+      } else if (m.k === 'reveal') {
+        tally = m.tally || {}; revealT = 0;
+        for (const id of m.iced || []) leaving.add(id);
+        ctx.sound.play('drumroll');
+        for (const id of Object.keys(tally)) if (!tally[id]) { const d = pos.get(id), p = ctx.P(id); if (d && p) setTimeout(() => ctx.fx.burst(d.x, d.y - d.sz * 0.5, { n: 10, colors: ['#B6FF00', '#fff'], speed: 300, size: 6 }), 300); }
+      } else if (m.k === 'solid') {
+        setTimeout(() => { ctx.banner('ROCK SOLID!<small>NOT ENOUGH VOTES. EVERYONE’S SAFE</small>', '#B6FF00', { size: 140, top: 150 }); ctx.sound.play('cheer'); }, 700);
       } else if (m.k === 'zap') {
         const d = pos.get(m.id); if (!d) return;
-        zaps.push({ id: m.id, x: d.x, y: d.y, sz: d.sz, t: 0, dur: 2.1, label: WHY[m.why] || 'OUT!' });
-        spot.lock = { id: m.id, at: t };
-        ctx.sound.play('zap'); setTimeout(() => ctx.sound.play('crack'), 260);
-        ctx.fx.shake(14, 0.3); ctx.fx.ring(d.x, d.y - d.sz * 0.3, ICE, 260, 0.5, 12);
-        ctx.fx.burst(d.x, d.y - d.sz * 0.3, { n: 50, colors: [ICE, '#fff', '#9fd8ff'], speed: 800, shape: 'spark', size: 10, gravity: 500 });
-        for (const by of m.by || []) { const cp = crewPos.get(by), bp = ctx.P(by); if (cp && bp) labels.push({ text: 'GOT ’EM!', x: cp.x, y: cp.y - 80, c: COLORS[bp.color % 16], t: 0, life: 1.6, size: 26 }); }
-        if (m.left === 2 || m.left === 1) setTimeout(() => ctx.banner(m.left === 1 ? 'ONE LEFT!' : 'FINAL TWO!', '#FFE600', { size: 120, top: 360 }), 900);
-      } else if (m.k === 'nobody') {
-        ctx.banner('NOBODY FROZE?!<small>IS THE SOUND ON? EVERYONE’S SAFE THIS TIME</small>', '#FFE600', { size: 110, top: 330 });
-      } else if (m.k === 'tempt') {
-        const cp = crewPos.get(m.from);
-        tempts.push({ from: m.from, to: m.to, kind: m.kind, t: 0, fx: cp ? cp.x : CX });
-        hypes.set(m.from, t);
-      } else if (m.k === 'hype') {
-        hypes.set(m.id, t);
-        const cp = crewPos.get(m.id), p = ctx.P(m.id);
-        if (cp && p && Math.random() < 0.5) ctx.fx.burst(cp.x, cp.y - 40, { n: 6, colors: [COLORS[p.color % 16], '#fff', '#FFE600'], speed: 380, size: 7 });
-        if (Math.random() < 0.3) ctx.sound.play('pop');
-      } else if (m.k === 'groove') {
-        const d = pos.get(m.id), p = ctx.P(m.id);
-        if (d && p && m.lvl >= 2) labels.push({ text: m.lvl >= 3 ? 'ON FIRE!' : 'GROOVY!', x: d.x, y: d.y - d.sz * 0.95, c: COLORS[p.color % 16], t: 0, life: 1.2, size: 28 });
+        setTimeout(() => {
+          leaving.delete(m.id);
+          zaps.push({ id: m.id, x: d.x, y: d.y, sz: d.sz, t: 0, dur: 2.1, label: `ICED · ${plural(m.votes || 0, 'VOTE')}` });
+          ctx.sound.play('zap'); setTimeout(() => ctx.sound.play('crack'), 260);
+          ctx.fx.shake(14, 0.3); ctx.fx.ring(d.x, d.y - d.sz * 0.3, ICE, 260, 0.5, 12);
+          ctx.fx.burst(d.x, d.y - d.sz * 0.3, { n: 50, colors: [ICE, '#fff', '#9fd8ff'], speed: 800, shape: 'spark', size: 10, gravity: 500 });
+          for (const by of m.by || []) {
+            const cp = crewPos.get(by), bp = ctx.P(by); // the balcony cheers; the floor stays clean
+            if (cp && bp) labels.push({ text: 'SPOTTED!', x: cp.x, y: cp.y - 80, c: COLORS[bp.color % 16], t: 0, life: 1.6, size: 24 });
+          }
+          if (m.left === 2) setTimeout(() => ctx.banner('FINAL TWO!', GOLD, { size: 120, top: 200 }), 1300);
+        }, 900);
+      } else if (m.k === 'final') {
+        ctx.banner(`POSE-OFF!<small>${(m.ids || []).length} FINALISTS FIGHT FOR BEST STATUE</small>`, GOLD, { size: 160, top: 300 });
+        ctx.sound.play('fanfare');
+        for (const id of m.ids || []) { const d = pos.get(id); if (d) ctx.fx.burst(d.x, d.y - d.sz * 0.4, { n: 24, colors: [GOLD, '#fff', PINK], speed: 520, size: 8 }); }
+      } else if (m.k === 'champ') {
+        tally = m.tally || {}; revealT = 0;
+        ctx.sound.play('drumroll');
+        setTimeout(() => {
+          champId = m.id || null; doneIds = m.id ? [m.id] : null; winT = 0;
+          ctx.sound.play('win'); ctx.fx.confetti(240);
+          const nm = esc(ctx.P(m.id)?.name || '');
+          if (m.id) ctx.banner(`BEST STATUE!<small>${nm} · ${plural(m.votes || 0, 'VOTE')}</small>`, GOLD, { size: 140, top: 140 })?.classList.add('fzdone');
+        }, 1200);
       } else if (m.k === 'done') {
-        setB.clear(); doneIds = m.ids || []; winT = 0;
-        for (const m2 of tempts) m2.t = Math.max(m2.t, 2.3);
-        startMusic(m.bpm, m.beat0, true);
-        ctx.sound.play('win'); ctx.fx.confetti(220);
+        doneIds = m.ids || doneIds || []; champId = doneIds[0] || champId; winT = 0;
+        startMusic(m.bpm, m.beat0);
         const names = doneIds.map((id) => esc(ctx.P(id)?.name || '')).filter(Boolean);
-        // sits in the strip of floor between the DJ desk and the back row, so the booth and the winners stay in view
-        // (with three rows on the floor the back row stands right under it, so the names stay on the critters)
-        ctx.banner(`${doneIds.length > 1 ? 'LAST ONES STANDING' : 'LAST ONE STANDING'}${spots.length > 11 ? '' : `<small>${names.join(' · ')}</small>`}`, '#FFE600', { size: 78, top: 436, stay: true })?.classList.add('fzdone');
+        ctx.banner(`BEST STATUE IN THE HOUSE${names.length ? `<small>${names.join(' · ')}</small>` : ''}`, GOLD, { size: 78, top: 436, stay: true })?.classList.add('fzdone');
       }
     },
     // own clock: the shell caps dt at 50ms, which would stretch every zap and flash on a slow TV

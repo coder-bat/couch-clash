@@ -10,6 +10,7 @@ import { GAVEL_SVG, jarSVG, SLIP_SVG } from './common/court.js';
 import { MOLE_SVG, SHADES_SVG } from './common/mole.js';
 import { ACT as ARC_ACT, POWER as ARC_POWER, BURST_SVG, REMIX_SVG, ROCKET_SVG, PICKPOCKET_SVG, gameIcon } from './common/arc.js';
 import { trophySVG, AWARD_COL, REEL_SVG } from './common/awards.js';
+import { poseSVG } from './common/poses.js';
 import { HS_REACTS, HS_HECKLES, chairBack, chairFront, PADLOCK, LAMP, hsStyles } from './common/hotseat.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -141,7 +142,7 @@ function keyOf(s) {
       // Not in this game's roster: Tug Wars gives the gallery a side to cheer for.
       if (s.gameId === 'tug' && s.gallery) { const gl = s.gallery; return ['moleVote', 'moleReveal'].includes(gl.sub) ? 'tugfan:mole' : `tugfan:${gl.fan}`; }
       if (s.gameId === 'quickdraw' && s.gallery) return qdKey(s.gallery);
-      if (s.gameId === 'freeze' && s.gallery) return 'freeze:crew';
+      if (s.gameId === 'freeze' && s.gallery) return fzKey(s.gallery, true);
       if (s.gameId === 'hotseat' && s.gallery) return `hsfan:${s.gallery.turn}`;
       return 'spectate';
     }
@@ -150,7 +151,7 @@ function keyOf(s) {
     if (s.gameId === 'tug') return `tug:${g.round}:${g.sub}${g.draft ? `:${g.draft.role}:${g.draft.myTurn ? 1 : 0}:${g.team}` : ''}`;
     if (s.gameId === 'zoomies') return `zoomies:${g.race}:${g.sub}`;
     if (s.gameId === 'quickdraw') return qdKey(g);
-    if (s.gameId === 'freeze') return g.alive ? (g.sub === 'done' ? 'freeze:win' : 'freeze:pad') : 'freeze:crew';
+    if (s.gameId === 'freeze') return fzKey(g, false);
     if (s.gameId === 'hotseat') return hsKey(s);
     if (s.gameId === 'boom') return `boom:${g.round}:${g.sub}:${g.alive ? 1 : 0}:${g.holding ? 'h' + g.holding.label + g.holding.swapped + (g.holding.aim ? 'aim' : '') : ''}:${g.judge && !g.holding ? 'j' + g.judge.bomb + ':' + g.judge.win : ''}`;
   }
@@ -1755,176 +1756,118 @@ function viewQdWatch(g) {
   };
 }
 
-// ------------------------------------------------------------ FREEZE! (drop 3)
-// Alive: the whole phone is one pad in your colour. Tap to the beat while the music plays; when it cuts,
-// thumb down and hold dead still. The pad looks the same whether the music is on or off: you have to hear it.
-// Out (or watching from the couch): the DJ crew. HYPE while it plays, tempt a dancer while it's silent.
-const FZ_ICE = '#7FF3FF', FZ_PINK = '#FF66F5';
+// ------------------------------------------------------------ FREEZE! (musical statues)
+// The game happens in the room, not on the phone: dance for real while the music plays, copy the pose the
+// TV shows when it stops, then everyone votes on their phone for who moved. Most votes turns to ice.
+// Iced players and the couch become ICE JUDGES and keep voting. The phone is a ballot and a scoreboard.
+const FZ_ICE = '#7FF3FF', FZ_PINK = '#FF66F5', FZ_GOLD = '#FFE600', FZ_LIME = '#B6FF00';
 const FZ_CUBE = '<svg viewBox="0 0 100 100"><rect x="8" y="8" width="84" height="84" rx="20" fill="#7FF3FF33" stroke="#E8FBFF" stroke-width="6"/><rect x="18" y="16" width="26" height="8" rx="4" fill="#fff" opacity=".8"/><rect x="16" y="30" width="8" height="18" rx="4" fill="#fff" opacity=".6"/><path d="M70 80 L80 70 M76 86 L88 74" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".7"/></svg>';
-const FZ_FLAKE = (c = '#fff') => `<svg viewBox="0 0 100 100" fill="none" stroke="${c}" stroke-width="7" stroke-linecap="round">${[0, 60, 120].map((a) => `<g transform="rotate(${a} 50 50)"><path d="M50 8 L50 92"/><path d="M38 18 L50 30 L62 18 M38 82 L50 70 L62 82"/></g>`).join('')}</svg>`;
-const FZ_EQ = '<svg viewBox="0 0 100 70"><g fill="#0b0620">' + [10, 26, 42, 58, 74].map((xx, i) => `<rect x="${xx}" y="${[30, 10, 22, 4, 26][i]}" width="12" height="${70 - [30, 10, 22, 4, 26][i]}" rx="5"><animate attributeName="y" values="${[30, 10, 22, 4, 26][i]};${[12, 34, 6, 28, 8][i]};${[30, 10, 22, 4, 26][i]}" dur="${0.5 + i * 0.07}s" repeatCount="indefinite"/><animate attributeName="height" values="${70 - [30, 10, 22, 4, 26][i]};${70 - [12, 34, 6, 28, 8][i]};${70 - [30, 10, 22, 4, 26][i]}" dur="${0.5 + i * 0.07}s" repeatCount="indefinite"/></rect>`).join('') + '</g></svg>';
-const FZ_SENSOR = '<svg viewBox="0 0 60 60" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"><rect x="20" y="8" width="20" height="40" rx="5"/><path d="M8 20 Q4 28 8 36 M52 20 Q56 28 52 36"/></svg>';
+const FZ_NOTE = '<svg viewBox="0 0 100 100"><g fill="#fff" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="26" cy="78" rx="16" ry="12" transform="rotate(-20 26 78)"/><ellipse cx="78" cy="66" rx="16" ry="12" transform="rotate(-20 78 66)"/><path d="M40 76 V22 L92 10 V64" fill="none"/></g></svg>';
+const FZ_EYE = '<svg viewBox="0 0 100 64"><path d="M6 32 Q50 -12 94 32 Q50 76 6 32 Z" fill="#fff" stroke="#0b0620" stroke-width="6"/><circle cx="50" cy="32" r="16" fill="#0b0620"/><circle cx="56" cy="26" r="5" fill="#fff"/></svg>';
+const fzCards = new Map(); // id -> card, so the reveal can name people after the ballot is gone
+function fzKey(g, gallery) { return `freeze:${g.sub}:${g.round}:${gallery ? 'c' : g.alive ? 1 : 0}`; }
+const fzLeft = (g) => (g.ends ? Math.max(0, (g.ends - net.now()) / 1000) : 0);
+function fzFace(c, cls = '') { const col = COLORS[(c.color || 0) % 16]; return `<span class="fz-face ${cls}" style="--c:${col}">${avatarSVG(c.avatar || 0, col)}</span>`; }
 function viewFreeze(s) {
-  const k = keyOf(s);
-  if (k === 'freeze:pad') return viewFreezePad(s);
-  if (k === 'freeze:win') return viewFreezeWin(s);
-  return viewFreezeCrew(s);
-}
-// The real motion sensor only works on a secure page (https), so it's an extra: when it reports data,
-// moving the phone while your thumb is down counts as a wobble too.
-const fzMotion = { asked: false, on: false, told: false, last: null, hot: 0 };
-function fzMotionStart() {
-  if (fzMotion.asked) return; fzMotion.asked = true;
-  if (!window.isSecureContext || typeof DeviceMotionEvent === 'undefined') return;
-  const listen = () => addEventListener('devicemotion', (e) => {
-    const r = e.rotationRate || {}, a = e.acceleration || {};
-    const rot = Math.hypot(r.alpha || 0, r.beta || 0, r.gamma || 0), acc = Math.hypot(a.x || 0, a.y || 0, a.z || 0);
-    if (r.alpha == null && a.x == null) return;
-    if (!fzMotion.on) { fzMotion.on = true; if (!fzMotion.told) { fzMotion.told = true; input({ k: 'mo' }); } }
-    fzMotion.hot = Math.max(rot / 80, acc / 2.4);
-  });
-  try {
-    if (typeof DeviceMotionEvent.requestPermission === 'function') DeviceMotionEvent.requestPermission().then((r) => { if (r === 'granted') listen(); }).catch(() => {});
-    else listen();
-  } catch {}
-}
-function viewFreezePad(s) {
-  const col = meCol();
-  let pad = null, ptr = null, sx = 0, sy = 0, t0 = 0, slid = false, shook = false, raf = 0, frost = null;
-  const send = (kk) => input({ k: kk, ts: net.now() });
+  const gallery = !s.game;
+  let el = null, timer = null, raf = 0;
+  const G = (s2) => (s2.game || s2.gallery || {});
+  const judge = (g) => gallery || g.alive === false;
   return {
-    build(el) {
-      el.classList.add('full');
-      pad = document.createElement('div'); pad.className = 'fzpad'; pad.style.setProperty('--pc', col);
-      pad.innerHTML = `<div class="fz-rays"></div><div class="fz-frost"></div>
-        <div class="fz-me"><span class="fz-av">${avatarSVG(S.me.avatar, col)}</span><i class="fz-flake">${FZ_FLAKE()}</i></div>
-        <div class="fz-ready"><div class="fz-t">GET READY</div><div class="fz-s">TAP TO THE BEAT<br>MUSIC STOPS? <b>THUMB DOWN, HOLD STILL</b></div></div>
-        <div class="fz-hint"><i>${EYEMARK}</i>EARS ON THE MUSIC</div><i class="fz-sensor">${FZ_SENSOR}</i>`;
-      el.appendChild(pad);
-      frost = pad.querySelector('.fz-frost');
-      const me = pad.querySelector('.fz-me');
-      const down = (e) => {
-        e.preventDefault();
-        fzMotionStart();
-        if (ptr != null) return; // one thumb at a time
-        ptr = e.pointerId; sx = e.clientX; sy = e.clientY; t0 = performance.now(); slid = false; shook = false;
-        try { pad.setPointerCapture(ptr); } catch {}
-        send('d'); buzz(8);
-        pad.classList.add('dn');
-        frost.style.left = sx + 'px'; frost.style.top = sy + 'px';
-        fx.ring(sx, sy, '#fff', 80, 0.35, 6);
-        fx.burst(sx, sy, { n: 8, colors: [col, '#fff', FZ_ICE], speed: 380, size: 2.5, life: 0.3 });
-        me.animate([{ transform: 'scale(1.12, .86)' }, { transform: 'scale(.95, 1.06)' }, { transform: 'none' }], { duration: 220 });
-      };
-      const up = (e) => {
-        if (e.pointerId !== ptr) return;
-        ptr = null; send('u');
-        pad.classList.remove('dn', 'held');
-      };
-      pad.addEventListener('pointerdown', down, { passive: false });
-      pad.addEventListener('pointermove', (e) => {
-        if (e.pointerId !== ptr || slid) return;
-        if (Math.hypot(e.clientX - sx, e.clientY - sy) > 26) { slid = true; send('s'); pad.classList.add('slid'); setTimeout(() => pad?.classList.remove('slid'), 400); }
-      });
-      pad.addEventListener('pointerup', up); pad.addEventListener('pointercancel', up); pad.addEventListener('lostpointercapture', up);
-      pad.addEventListener('contextmenu', (e) => e.preventDefault());
-      const loop = () => {
-        raf = requestAnimationFrame(loop);
-        if (ptr == null) return;
-        const held = performance.now() - t0;
-        if (held > 260) pad.classList.add('held');
-        if (fzMotion.on && !shook && held > 220 && fzMotion.hot > 1) { shook = true; send('m'); }
-        fzMotion.hot *= 0.9;
-      };
-      raf = requestAnimationFrame(loop);
-      this.update(s);
-    },
-    update(s2) {
-      const g = s2.game; if (!g || !pad) return;
-      pad.classList.toggle('ready', g.sub === 'ready');
-      pad.classList.toggle('motion', fzMotion.on);
-    },
-    event(m) {
-      if (m.k === 'fzTempt') { buzz([60, 40, 60, 40, 90]); pad?.querySelector('.fz-av')?.animate([{ transform: 'rotate(-4deg)' }, { transform: 'rotate(4deg)' }, { transform: 'none' }], { duration: 300 }); }
-      else if (m.k === 'fzZapped') {
-        flash('#bff4ff', 900); shake(root, 18, 600); buzz(600); sound.play('zap');
-        fx.burst(fx.w / 2, fx.h * 0.45, { n: 60, colors: [FZ_ICE, '#fff', '#9fd8ff'], speed: 900, size: 5, life: 0.9 });
-        fx.pop(m.why || 'ZAPPED', fx.w / 2, fx.h * 0.3, FZ_ICE, 52, 1.6);
-      }
-    },
-    exit() { cancelAnimationFrame(raf); if (ptr != null) { ptr = null; send('u'); } pad = null; },
-  };
-}
-function viewFreezeWin(s) {
-  return {
-    build(el) {
-      const g = s.game, col = meCol();
-      el.classList.add('center', 'fzwin');
-      el.innerHTML = `<div class="fz-crown">${CROWN_SVG}</div><div class="fz-me big"><span class="fz-av">${avatarSVG(S.me.avatar, col)}</span></div>
-        <div class="hx" style="color:#FFE600;text-shadow:0 0 22px #FFE600">NEVER<br>WOBBLED!</div>
-        <div class="sub">${(g.winners || []).length > 1 ? `Last ones standing: ${esc(g.winners.join(', '))}` : 'Last one standing on the floor'}</div>`;
-      fx.confetti(140); sound.play('fanfare'); buzz([60, 40, 60, 40, 160]);
-      rankIn(el.querySelector('.hx'));
-    },
-  };
-}
-function viewFreezeCrew(s) {
-  let mode = '', el = null;
-  const g0 = s.game || s.gallery || {};
-  return {
+    cls: 'full fzp',
     build(e) {
-      el = e; el.classList.add('fzcrew');
-      const out = s.game && s.game.alive === false;
-      el.innerHTML = `<div class="fz-head">${out ? `<div class="fz-cube"><span class="fz-av">${avatarSVG(S.me.avatar, meCol())}</span><i>${FZ_CUBE}</i></div>` : `<div class="fz-cube couch"><span class="fz-av">${avatarSVG(S.me.avatar, meCol())}</span></div>`}
-        <div><div class="fz-h">${out ? esc(g0.why || 'ZAPPED') : 'JOIN THE CROWD'}</div><div class="fz-sh">${out ? 'You’re on the <b>DJ crew</b> now' : 'You’re on the <b>DJ crew</b>'}</div></div><b class="fz-hits"></b></div>
-        <div class="fz-body"></div>`;
-      if (out && viewFreezeCrew.seen !== S.me.id + ':' + g0.outRound) { viewFreezeCrew.seen = S.me.id + ':' + g0.outRound; el.querySelector('.fz-cube').animate([{ transform: 'scale(2) rotate(-12deg)', opacity: 0 }, { transform: 'scale(.9) rotate(4deg)', opacity: 1 }, { transform: 'none' }], { duration: 500, easing: 'cubic-bezier(.2,1.4,.4,1)' }); sound.play('crack'); }
-      el.querySelector('.fz-body').addEventListener('pointerdown', (ev) => {
-        const g = S?.game?.crew ? S.game : S?.gallery; if (!g) return;
-        const hb = ev.target.closest('.fz-hype');
-        if (hb) {
-          input({ k: 'hype' }); buzz(10); sound.play('tap');
-          fx.burst(ev.clientX, ev.clientY, { n: 12, colors: [FZ_PINK, '#FFE600', '#fff'], speed: 500, size: 3, life: 0.4 });
-          hb.animate([{ transform: 'scale(.94)' }, { transform: 'scale(1.03)' }, { transform: 'none' }], { duration: 180 });
-          const n = hb.querySelector('.fz-n'); if (n) n.textContent = String((+n.textContent || 0) + 1);
-          return;
-        }
-        const tb = ev.target.closest('.fz-target');
-        if (tb && !g.tempted && !this.sent) {
-          this.sent = tb.dataset.id; input({ k: 'tempt', to: tb.dataset.id }); buzz([20, 30, 60]); sound.play('pop');
-          const r = tb.getBoundingClientRect(); fx.burst(r.left + r.width / 2, r.top + r.height / 2, { n: 30, colors: [FZ_PINK, '#FFE600', FZ_ICE], speed: 600 });
-          fx.pop('SENT!', r.left + r.width / 2, r.top + r.height * 0.55, FZ_PINK, 30, 1);
-          el.querySelectorAll('.fz-target').forEach((b) => b.classList.toggle('picked', b === tb));
-          el.querySelector('.fz-body').classList.add('sent');
-        }
+      el = e; const g = G(s);
+      for (const c of g.cands || []) fzCards.set(c.id, c);
+      if (S?.me) fzCards.set(S.me.id, { id: S.me.id, name: S.me.name, avatar: S.me.avatar, color: S.me.color });
+      el.classList.add(`fz-${g.sub}`); if (judge(g)) el.classList.add('fz-judge'); if (g.poseoff) el.classList.add('fz-poseoff');
+      el.innerHTML = this.html(g);
+      timer = el.querySelector('.fz-timer i');
+      const tick = () => { if (!el) return; const g2 = G(S || s); if (timer && g2.ends) { const tot = g2.sub === 'vote' ? 10 : g2.sub === 'freeze' ? 5 : 8; timer.style.transform = `scaleX(${Math.min(1, fzLeft(g2) / tot)})`; } raf = requestAnimationFrame(tick); };
+      tick();
+      el.querySelectorAll('.fz-pick').forEach((b, i) => b.animate([{ transform: 'scale(0)' }, { transform: 'scale(1.08)' }, { transform: 'none' }], { duration: 280, delay: i * 35, fill: 'backwards', easing: 'cubic-bezier(.2,1.4,.4,1)' }));
+      el.addEventListener('pointerdown', (ev) => {
+        const b = ev.target.closest('.fz-pick'); if (!b) return;
+        const g2 = G(S || s); if (g2.sub !== 'vote') return;
+        input({ k: 'vote', to: b.dataset.id }); buzz(25); sound.play('pop');
+        el.querySelectorAll('.fz-pick').forEach((o) => o.classList.toggle('picked', o === b));
+        el.querySelector('.fz-sent').textContent = g2.poseoff ? 'VOTED! TAP ANOTHER TO CHANGE' : 'SNITCHED! TAP ANOTHER TO CHANGE';
+        const r = b.getBoundingClientRect(); fx.burst(r.left + r.width / 2, r.top + r.height / 2, { n: 20, colors: [g2.poseoff ? FZ_GOLD : FZ_PINK, '#fff', FZ_ICE], speed: 520, size: 3 });
       });
-      this.update(s);
+      const head = el.querySelector('.fz-hero'); if (head) rankIn(head);
+      if (g.sub === 'freeze' && !judge(g)) buzz([200]);
+    },
+    html(g) {
+      const me = S?.me || {}, col = meCol(), j = judge(g), pose = g.pose;
+      const badge = j ? `<div class="fz-badge ice">${gallery ? 'ICE JUDGE · ON THE COUCH' : `ICE JUDGE · ICED IN ROUND ${g.outRound}`}</div>` : g.finalist ? '<div class="fz-badge gold">IN THE POSE-OFF</div>' : `<div class="fz-badge">${g.poseoff ? 'POSE-OFF' : `ROUND ${g.round || 1} OF ${g.maxRounds || 1} · ${g.left || 0} DANCING`}</div>`;
+      const timer = g.ends && (g.sub === 'vote' || g.sub === 'freeze' || g.sub === 'ready') ? '<div class="fz-timer"><i></i></div>' : '';
+      const sub = g.sub;
+      if (sub === 'ready') {
+        return `${badge}<div class="fz-hero">FREEZE!</div><div class="fz-tag">Musical statues, for real</div>
+          <ol class="fz-rules"><li style="--c:${FZ_PINK}"><i>${FZ_NOTE}</i><div><b>DANCE</b>Music on: get up and dance. Phone down</div></li>
+          <li style="--c:${FZ_ICE}"><i>${poseSVG('hero', '#fff')}</i><div><b>FREEZE</b>Music stops: copy the pose on the TV</div></li>
+          <li style="--c:${FZ_GOLD}"><i>${FZ_EYE}</i><div><b>SNITCH</b>Then vote here for who moved. Most votes turns to ice</div></li></ol>
+          ${j ? '<div class="fz-foot">You can’t be iced from here, but your vote counts</div>' : ''}${timer}`;
+      }
+      if (sub === 'dance') {
+        if (j) return `${badge}<div class="fz-big"><i class="fz-eye">${FZ_EYE}</i></div><div class="fz-hero">WATCH THEM</div><div class="fz-tag">When the music stops, spot who wobbles</div>`;
+        return `${badge}<div class="fz-big fz-bop"><i>${FZ_NOTE}</i></div><div class="fz-hero">DANCE!</div><div class="fz-tag">Phone down. Get up and move</div><div class="fz-foot">When the music stops, copy the pose on the TV</div>`;
+      }
+      if (sub === 'final') {
+        const t = g.finalist ? 'YOU’RE IN!' : 'POSE-OFF!';
+        return `${badge}<div class="fz-big"><span class="fz-me">${avatarSVG(me.avatar || 0, col)}</span>${g.finalist ? `<i class="fz-crown">${CROWN_SVG}</i>` : ''}</div><div class="fz-hero">${t}</div>
+          <div class="fz-tag">${g.finalist ? 'One more dance, then strike your best statue. Any pose you like' : 'One more dance, then you pick the best statue'}</div>`;
+      }
+      if (sub === 'freeze') {
+        const name = pose ? esc(pose.name) : '';
+        return `${badge}<div class="fz-card"><i class="fz-fig">${pose ? poseSVG(pose.id, '#fff') : ''}</i><div><small>${g.poseoff ? 'STRIKE' : 'FREEZE LIKE A'}</small><b>${name}</b><span>${pose ? esc(pose.hint) : ''}</span></div></div>
+          <div class="fz-hero">${j ? 'EYES ON THEM' : 'FREEZE!'}</div><div class="fz-tag">${j ? 'Who’s wobbling? Voting opens in a sec' : 'Hold it. Don’t even blink'}</div>${timer}`;
+      }
+      if (sub === 'vote') {
+        const cands = g.cands || [];
+        const mine = g.myVote;
+        const grid = cands.map((c) => `<button class="fz-pick${mine === c.id ? ' picked' : ''}" data-id="${esc(c.id)}" style="--c:${COLORS[(c.color || 0) % 16]}">${fzFace(c)}<b>${esc(c.name || '')}</b></button>`).join('');
+        const none = g.poseoff ? '' : `<button class="fz-pick none${mine === 'none' ? ' picked' : ''}" data-id="none"><span class="fz-face"><i>${FZ_CUBE}</i></span><b>NOBODY MOVED</b></button>`;
+        return `${badge}<div class="fz-q">${g.poseoff ? 'BEST STATUE?' : 'WHO MOVED?'}</div>
+          <div class="fz-grid n${Math.min(cands.length + (g.poseoff ? 0 : 1), 10)}">${grid}${none}</div>
+          <div class="fz-votes">${g.votedN || 0} / ${g.voterN || 0} VOTED</div><div class="fz-sent">${mine ? (g.poseoff ? 'VOTED! TAP ANOTHER TO CHANGE' : 'SNITCHED! TAP ANOTHER TO CHANGE') : g.poseoff ? (j ? 'Pick the best statue' : 'Pick the best statue. Not yourself') : j ? 'You’re judging. Tap whoever wobbled' : 'Be honest. You can’t vote for yourself'}</div>${timer}`;
+      }
+      if (sub === 'reveal' || sub === 'done') {
+        const champ = g.champ;
+        if (champ && (g.poseoff || sub === 'done')) {
+          const mine = champ.id === me.id;
+          return `${badge}<div class="fz-big">${fzFace(champ, 'xl')}<i class="fz-crown">${CROWN_SVG}</i></div><div class="fz-hero gold">${mine ? 'BEST STATUE!' : esc(champ.name || '')}</div>
+            <div class="fz-tag">${mine ? 'The whole room voted for you' : 'struck the best statue in the house'}</div>`;
+        }
+        const tally = g.tally || {}, iced = g.iced || [];
+        if (!j) {
+          const n = tally[me.id] || 0;
+          return `${badge}<div class="fz-big"><span class="fz-me">${avatarSVG(me.avatar || 0, col)}</span></div><div class="fz-hero lime">SAFE!</div>
+            <div class="fz-tag">${n ? `${n} vote${n === 1 ? '' : 's'} against you. Not enough to ice you` : 'Nobody saw you move. Rock solid'}</div>${this.board(tally, iced)}`;
+        }
+        const justIced = !gallery && g.outRound === g.round;
+        if (justIced) return `${badge}<div class="fz-big"><span class="fz-cube"><span class="fz-me">${avatarSVG(me.avatar || 0, col)}</span><i>${FZ_CUBE}</i></span></div><div class="fz-hero ice">ICED!</div>
+            <div class="fz-tag">${g.outVotes || 0} people saw you move. You’re an ICE JUDGE now: keep voting</div>`;
+        return `${badge}<div class="fz-q small">${iced.length ? 'THE ROOM HAS SPOKEN' : 'ROCK SOLID'}</div>${this.board(tally, iced)}`;
+      }
+      return `${badge}<div class="fz-hero">FREEZE!</div>`;
+    },
+    // the votes each dancer got, most first, iced ones marked
+    board(tally, iced) {
+      const rows = Object.keys(tally).map((id) => ({ id, n: tally[id] || 0, c: fzCards.get(id) })).filter((r) => r.c).sort((a, b) => b.n - a.n).slice(0, 6);
+      if (!rows.length) return '';
+      return `<div class="fz-board">${rows.map((r) => `<div class="fz-row${iced.includes(r.id) ? ' iced' : ''}">${fzFace(r.c)}<b>${esc(r.c.name || '')}</b><em>${r.n}</em>${iced.includes(r.id) ? `<i>${FZ_CUBE}</i>` : ''}</div>`).join('')}</div>`;
     },
     update(s2) {
-      const g = s2.game && s2.game.crew ? s2.game : s2.gallery; if (!g || !el) return;
-      const hits = el.querySelector('.fz-hits'); const ht = g.hits ? `GOT ’EM ×${g.hits}` : ''; if (hits.textContent !== ht) hits.textContent = ht;
-      const md = g.sub === 'done' ? 'done' : g.sub === 'ready' ? 'ready' : g.music ? 'hype' : `tempt:${g.round}:${(g.targets || []).map((c) => c.id).join(',')}`;
-      if (md === mode) return;
-      const wasTempt = mode.startsWith('tempt:') && md.startsWith('tempt:') && mode.split(':')[1] === md.split(':')[1];
-      mode = md;
-      const body = el.querySelector('.fz-body');
-      if (!wasTempt) { this.sent = null; body.classList.remove('sent'); }
-      if (md === 'done') body.innerHTML = `<div class="fz-done"><div class="fz-t2">LAST ${(g.winners || []).length > 1 ? 'ONES' : 'ONE'} STANDING</div><div class="fz-names">${(g.winners || []).map((n) => `<b>${esc(n)}</b>`).join('')}</div></div>`;
-      else if (md === 'ready') body.innerHTML = `<div class="fz-wait"><div class="fz-t2">GET READY</div><div class="sub">Music on: hammer HYPE. Music off: tempt a dancer to crack.</div></div>`;
-      else if (md === 'hype') {
-        body.innerHTML = `<button class="fz-hype"><span class="fz-eq">${FZ_EQ}</span><b>HYPE!</b><small>tap to the beat · <span class="fz-n">${g.hype || 0}</span></small></button>`;
-        body.firstChild.animate([{ transform: 'scale(.6)', opacity: 0 }, { transform: 'scale(1.04)' }, { transform: 'none', opacity: 1 }], { duration: 320, easing: 'cubic-bezier(.2,1.4,.4,1)' });
-      } else {
-        const ts = g.targets || [];
-        body.innerHTML = `<div class="fz-t2 tempt">MAKE ONE CRACK</div><div class="fz-grid n${Math.min(ts.length, 9)}">${ts.map((c) => `<button class="fz-target${(g.tempted || this.sent) === c.id ? ' picked' : ''}" data-id="${esc(c.id)}" style="--c:${COLORS[(c.color || 0) % 16]}"><span class="av">${avatarSVG(c.avatar || 0, COLORS[(c.color || 0) % 16])}</span><b>${esc(c.name || '')}</b></button>`).join('')}</div>`;
-        if (g.tempted || this.sent) body.classList.add('sent');
-        body.querySelectorAll('.fz-target').forEach((b, i) => b.animate([{ transform: 'scale(0)' }, { transform: 'scale(1.1)' }, { transform: 'none' }], { duration: 260, delay: i * 30, fill: 'backwards' }));
-        if (!wasTempt) { buzz([40, 30, 40]); }
-      }
+      if (!el) return; const g = G(s2);
+      for (const c of g.cands || []) fzCards.set(c.id, c);
+      if (g.sub === 'vote') { const v = el.querySelector('.fz-votes'); if (v) v.textContent = `${g.votedN || 0} / ${g.voterN || 0} VOTED`; }
     },
     event(m) {
-      if (m.k === 'fzGotEm') { fx.confetti(90, [FZ_PINK, FZ_ICE, '#FFE600', '#fff']); fx.pop('GOT ’EM!', fx.w / 2, fx.h * 0.3, FZ_PINK, 54, 1.5); if (m.name) setTimeout(() => fx.pop(`${String(m.name).toUpperCase()} CRACKED`, fx.w / 2, fx.h * 0.38, FZ_ICE, 24, 1.4), 150); sound.play('fanfare'); }
+      if (m.k === 'fzGotEm') { fx.pop('GOOD EYE!', fx.w / 2, fx.h * 0.24, FZ_ICE, 48, 1.4); if (m.name) setTimeout(() => fx.pop(`YOU SPOTTED ${String(m.name).toUpperCase()}`, fx.w / 2, fx.h * 0.31, FZ_PINK, 22, 1.4), 150); sound.play('ding'); }
+      else if (m.k === 'fzIced') { sound.play('crack'); shake(); }
+      else if (m.k === 'fzChamp') { fx.confetti(180, [FZ_GOLD, '#fff', FZ_PINK, FZ_ICE]); sound.play('fanfare'); buzz([60, 40, 60, 40, 200]); }
     },
+    exit() { cancelAnimationFrame(raf); el = null; },
   };
 }
 

@@ -44,7 +44,7 @@ const COURT_QS = {
   tug: [{ q: 'WHO PULLED HARDEST?', title: 'BICEPS OF STEEL' }, { q: 'WHO WAS ALL TALK?', title: 'ALL TALK' }, { q: 'WHO WOULD YOU WANT ON A REAL ROPE?', title: 'FIRST PICK FOREVER' }, { q: 'LOUDEST TRASH TALKER?', title: 'MOUTH OF THE COUCH' }],
   boom: [{ q: 'WHO\'S A MENACE?', title: 'CERTIFIED MENACE' }, { q: 'WHO CHOKED HARDEST?', title: 'CHOKED IT' }, { q: 'COOLEST UNDER PRESSURE?', title: 'ICE IN THE VEINS' }, { q: 'WHO SHOULD NEVER HOLD A REAL BOMB?', title: 'BUTTERFINGERS' }],
   quickdraw: [{ q: 'FASTEST HANDS IN THE WEST?', title: 'FASTEST HANDS' }, { q: 'WHO FLINCHED AT EVERYTHING?', title: 'TWITCHY' }, { q: 'BEST POKER FACE?', title: 'STONE COLD' }],
-  freeze: [{ q: 'BEST DANCE MOVES?', title: 'DANCE MACHINE' }, { q: 'WHO WOULD MAKE THE BEST STATUE?', title: 'HUMAN STATUE' }, { q: 'SNEAKIEST TEMPTER?', title: 'AGENT OF CHAOS' }],
+  freeze: [{ q: 'BEST DANCE MOVES?', title: 'DANCE MACHINE' }, { q: 'WHO WOULD WIN A REAL DANCE-OFF?', title: 'DANCE-OFF CHAMP' }, { q: 'BIGGEST SNITCH?', title: 'THE SNITCH' }],
   hotseat: [{ q: 'BEST POKER FACE?', title: 'POKER FACE' }, { q: 'WHO KNOWS THIS ROOM BEST?', title: 'MIND READER' }, { q: 'WHO GAVE THE WILDEST ANSWER?', title: 'FULL OF SURPRISES' }],
   zoomies: [{ q: 'GOODEST DOG?', title: 'GOODEST DOG' }, { q: 'WHO CHOKED HARDEST?', title: 'CHOKED IT' }, { q: 'WHO CHASED THE SQUIRREL?', title: 'SQUIRREL BRAIN' }, { q: 'ZOOMIEST ZOOMER?', title: 'MAXIMUM ZOOMIES' }],
 };

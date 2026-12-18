@@ -1447,7 +1447,7 @@ function hsDial(box, d, { value = null, color = meCol(), onChange } = {}) {
   box.innerHTML = `<div class="hsd" style="--dc:${color}"><svg viewBox="-172 -172 344 344">
     <defs><radialGradient id="hsdk" cx=".38" cy=".3" r=".9"><stop offset="0" stop-color="#6b3fb0"/><stop offset=".55" stop-color="#2a1260"/><stop offset="1" stop-color="#120630"/></radialGradient>
     <radialGradient id="hsdb" cx=".5" cy=".5" r=".5"><stop offset=".8" stop-color="#1a0b40"/><stop offset="1" stop-color="#0b0420"/></radialGradient>
-    <filter id="hsdg" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="7"/></filter></defs>
+    <filter id="hsdg" filterUnits="userSpaceOnUse" x="-190" y="-190" width="380" height="380"><feGaussianBlur stdDeviation="7"/></filter></defs>
     <circle r="166" fill="url(#hsdb)" stroke="${color}" stroke-width="3" opacity=".95"/>
     <circle r="166" fill="none" stroke="${color}" stroke-width="10" opacity=".25" filter="url(#hsdg)"/>
     ${ticks}

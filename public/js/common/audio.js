@@ -10,6 +10,7 @@ const TRACKS = {
   tug:      { bpm: 132, root: 43, scale: 'phryg', chords: [0, 1, 0, 6], kick: 'x...x...x...x.x.', snare: '....x.......x...', hat: 'xxxxxxxxxxxxxxxx', bass: 'xxx.xxx.xxx.xxx.', arp: [0, 7, 12, 7], arpRate: 4, pad: 0 },
   zoomies:  { bpm: 150, root: 52, scale: 'major', chords: [0, 3, 4, 4], kick: 'x...x...x...x...', snare: '....x.......x.xx', hat: '.x.x.x.x.x.x.x.x', bass: 'x.x.x.x.x.x.x.x.', arp: [0, 4, 7, 11, 12, 7], arpRate: 4, pad: 0 },
   boom:     { bpm: 120, root: 45, scale: 'phryg', chords: [0, 0, 1, 0], kick: 'x.......x..x....', snare: '........x.......', hat: '..x...x...x...x.', bass: 'x.......x..x....', arp: [0, 3, 7, 3], arpRate: 2, pad: 1 },
+  quickdraw: { bpm: 96, root: 45, scale: 'phryg', chords: [0, 0, 6, 5], kick: 'x.....x.x.......', snare: '....x.......x...', hat: '..x...x...x...x.', bass: 'x..x....x..x....', arp: [0, 7, 12, 10, 7, 3], arpRate: 2, pad: 1, pluck: 1 },
   score:    { bpm: 118, root: 48, scale: 'major', chords: [0, 5, 3, 4], kick: 'x...x...x...x...', snare: '....x.......x...', hat: 'x.x.x.x.x.x.x.x.', bass: 'x..x..x...x..x..', arp: [0, 4, 7, 12, 7, 4], arpRate: 4, pad: 1 },
 };
 
@@ -99,6 +100,15 @@ class Sound {
       case 'scorebar': this.osc('triangle', NOTE(60 + (opt.n || 0)), t, 0.18, 0.12, null, { verb: 0.3 }); break;
       case 'drumroll': for (let i = 0; i < 24; i++) this.noiseHit(t + i * 0.05, 0.06, 0.1 + i * 0.01, { f: 2500, q: 0.5 }); break;
       case 'stamp': this.osc('sine', 90, t, 0.4, 0.7, null, { slide: 0.5 }); this.noiseHit(t, 0.3, 0.4, { type: 'lowpass', f: 1500 }); break;
+      // Quick Draw: a cork-gun bang, the DRAW bell, a lonesome whistle, desert wind, a misfire boing, bet chips.
+      case 'bang': this.noiseHit(t, 0.5, 0.9, { type: 'lowpass', f: 4200, fEnd: 300, q: 0.6 }); this.osc('sine', 160, t, 0.45, 0.8, null, { slide: 0.25, verb: 0.6 }); this.osc('square', 900, t, 0.06, 0.15, null, { slide: 0.3 }); break;
+      case 'bell': [0, 7, 12].forEach((n, i) => this.osc('triangle', NOTE(81 + n), t + i * 0.012, 1.6, 0.16, null, { verb: 0.8 })); this.osc('sine', NOTE(57), t, 1.2, 0.35, null, { verb: 0.6 }); break;
+      case 'whistle': { const o = this.osc('sine', NOTE(76), t, 1.5, 0.09, null, { attack: 0.08, verb: 0.9 }); o.frequency.setValueAtTime(NOTE(76), t); o.frequency.linearRampToValueAtTime(NOTE(83), t + 0.35); o.frequency.setValueAtTime(NOTE(83), t + 0.7); o.frequency.linearRampToValueAtTime(NOTE(79), t + 1.3); break; }
+      case 'wind': this.noiseHit(t, 2.6, 0.16, { f: 380, fEnd: 900, q: 2.2 }); this.noiseHit(t + 0.8, 2.2, 0.1, { f: 900, fEnd: 420, q: 3 }); break;
+      case 'boing': this.osc('triangle', 220, t, 0.5, 0.22, null, { slide: 3.2 }); this.osc('sine', 660, t + 0.12, 0.4, 0.1, null, { slide: 0.4 }); break;
+      case 'chip': this.osc('square', 2200 + Math.random() * 500, t, 0.03, 0.06); this.osc('triangle', 1300 + Math.random() * 300, t + 0.025, 0.06, 0.08); break;
+      case 'caw': this.osc('sawtooth', 760, t, 0.16, 0.12, null, { slide: 0.55 }); this.osc('sawtooth', 700, t + 0.22, 0.2, 0.12, null, { slide: 0.5, verb: 0.4 }); this.noiseHit(t, 0.16, 0.08, { f: 1800, q: 2 }); break;
+      case 'click': this.osc('square', 1400, t, 0.02, 0.1); this.noiseHit(t, 0.04, 0.2, { type: 'highpass', f: 3000 }); break;
       case 'chat': this.osc('sine', 900 + Math.random() * 300, t, 0.07, 0.06); break;
     }
   }

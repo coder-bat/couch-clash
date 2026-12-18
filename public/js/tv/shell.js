@@ -24,7 +24,7 @@ function tileVars(ctx, p) { const c = ctx.col(p); return `--c:${c};--c2:${c}44;-
 export function lobby(ctx) {
   let el, key = '', qrUrl = '', tiles = [];
   const jar = houseJar(ctx);
-  const TIPS = ['FOUR GAMES', 'UP TO 16 PLAYERS', 'NO APP TO INSTALL', 'SCRIBBLE SHOWDOWN', 'TUG WARS', 'ZOOMIES', 'TICK TICK BOOM', 'PHONES AT THE READY', 'TRASH TALK ENCOURAGED', 'WINNER GETS BRAGGING RIGHTS'];
+  const TIPS = [ORDER.length + ' GAMES', 'UP TO 16 PLAYERS', 'NO APP TO INSTALL', 'SCRIBBLE SHOWDOWN', 'TUG WARS', 'ZOOMIES', 'TICK TICK BOOM', 'QUICK DRAW', 'PHONES AT THE READY', 'TRASH TALK ENCOURAGED', 'WINNER GETS BRAGGING RIGHTS'];
   function drawQR(url) {
     if (url === qrUrl) return; qrUrl = url;
     const qr = qrcode(0, 'M'); qr.addData(url); qr.make();
@@ -127,6 +127,21 @@ function attract(id, x, t, W, H) {
       x.beginPath(); x.ellipse(off, y - b, 16, 9, 0, 0, 7); x.fill(); x.beginPath(); x.arc(off + 15, y - 6 - b, 7, 0, 7); x.fill();
     }
     x.fillStyle = '#fff'; for (let i = 0; i < 10; i++) x.fillRect(W - 30, 20 + i * 20, 10, 10), x.fillRect(W - 20, 30 + i * 20, 10, 10);
+  } else if (id === 'quickdraw') {
+    // two little critters at sunset; every few seconds DRAW! flashes and one of them flops over
+    const sky = x.createLinearGradient(0, 0, 0, H * 0.7); sky.addColorStop(0, '#2a0844'); sky.addColorStop(1, '#ff6a3c');
+    x.fillStyle = sky; x.fillRect(0, 0, W, H * 0.7); x.fillStyle = '#ffb000'; x.beginPath(); x.arc(W / 2, H * 0.7, 54, Math.PI, 0); x.fill();
+    x.fillStyle = '#2a0a36'; x.fillRect(0, H * 0.7, W, H * 0.3);
+    const k = (t * 0.45) % 1, drawn = k > 0.55, fall = Math.max(0, Math.min(1, (k - 0.62) * 6));
+    for (const [i, cx, c] of [[0, 80, '#00E5FF'], [1, W - 80, '#FF2E88']]) {
+      x.save(); x.translate(cx, H * 0.72); if (i === 1) x.rotate(fall * 1.3);
+      x.fillStyle = c; x.beginPath(); x.arc(0, -28, 26, 0, 7); x.fill();
+      x.fillStyle = '#b5673a'; x.fillRect(-26, -58, 52, 7); x.fillRect(-14, -76, 28, 20);
+      x.fillStyle = '#FFE600'; if (drawn && i === 0) x.fillRect(22, -34, 30, 10); else x.fillRect(i ? -30 : 22, -10, 10, 22);
+      x.restore();
+    }
+    if (drawn && k < 0.8) { x.font = '44px Bungee'; x.textAlign = 'center'; x.fillStyle = '#fff'; x.shadowColor = '#FFE600'; x.shadowBlur = 20; x.fillText('DRAW!', W / 2, 70); x.shadowBlur = 0; }
+    else if (k > 0.25 && k < 0.4) { x.font = '34px Bungee'; x.textAlign = 'center'; x.fillStyle = '#FFE600'; x.fillText('DRAMA', W / 2, 66); }
   } else {
     const n = 7, cx = W / 2, cy = H / 2, R = 82, hold = Math.floor(t * 1.6) % n, f = (t * 1.6) % 1;
     for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2 - Math.PI / 2; x.fillStyle = i === hold ? '#ffb000' : '#ffffff55'; x.beginPath(); x.arc(cx + Math.cos(a) * R, cy + Math.sin(a) * R * 0.75, 12, 0, 7); x.fill(); }
@@ -147,8 +162,10 @@ export function select(ctx) {
       el = h(`<div class="select"><h1>CHOOSE YOUR GAME</h1><div class="cabs">${ORDER.map((id, i) => {
         const g = GAMES[id], done = s.played.includes(id);
         return `<div class="cab${done ? ' cleared' : ''}" data-g="${id}" style="--c1:${g.c1};--c2:${g.c2};animation-delay:${i * 0.09}s"><div class="body"></div><div class="rim"></div><div class="marquee">${g.lines.join('<br>')}</div><div class="scr"><canvas width="306" height="226"></canvas></div><div class="deck"><div class="stick"></div><div class="btns"><i></i><i></i></div></div><div class="tagline">${esc(g.tag)}</div><div class="num">${done ? 'PLAYED' : 'PRESS ' + (i + 1)}</div></div>`;
-      }).join('')}</div><div class="foot-hint">${host ? esc(host.name) + ' picks on their phone' : 'Press 1–4 to pick'} · ${s.played.length}/${ORDER.length} played${s.night > 1 ? ' · NIGHT ' + s.night : ''}</div>${(() => { const c = s.players.find((p) => p.crown); return c ? `<div class="crowntag" style="--c:${ctx.col(c)}"><span class="lead">${CROWN_SVG}</span><div><b>${esc(c.name)}</b> wears the crown<small>Beat them in the next game to steal ${Math.min(s.bounty, c.score)}</small></div></div>` : ''; })()}</div>`);
+      }).join('')}</div><div class="foot-hint">${host ? esc(host.name) + ' picks on their phone' : `Press 1–${Math.min(9, ORDER.length)} to pick`} · ${s.played.length}/${ORDER.length} played${s.night > 1 ? ' · NIGHT ' + s.night : ''}</div>${(() => { const c = s.players.find((p) => p.crown); return c ? `<div class="crowntag" style="--c:${ctx.col(c)}"><span class="lead">${CROWN_SVG}</span><div><b>${esc(c.name)}</b> wears the crown<small>Beat them in the next game to steal ${Math.min(s.bounty, c.score)}</small></div></div>` : ''; })()}</div>`);
       root.appendChild(el);
+      // more cabinets than fit across the TV: shrink the row to fit
+      if (ORDER.length > 4) { const k = Math.min(1, 1860 / (ORDER.length * 436 - 46)); const row = el.querySelector('.cabs'); row.style.transform = `scale(${k})`; row.style.transformOrigin = '50% 0'; }
       cvs = [...el.querySelectorAll('.cab')].map((c) => ({ id: c.dataset.g, x: c.querySelector('canvas').getContext('2d') }));
       ctx.sound.play('chat');
     },
@@ -160,7 +177,7 @@ export function select(ctx) {
       el.querySelectorAll('.cab').forEach((c) => c.classList.add(c.dataset.g === id ? 'picked' : 'dim'));
       ctx.sound.play('select'); ctx.sound.play('coin');
       const c = el.querySelector(`.cab[data-g="${id}"]`);
-      if (c) { const i = ORDER.indexOf(id); const x = 960 + (i - 1.5) * 436; ctx.fx.burst(x, 520, { n: 120, colors: [GAMES[id].c1, GAMES[id].c2, '#fff'], speed: 900 }); ctx.fx.ring(x, 520, GAMES[id].c1, 500, 0.7, 16); }
+      if (c) { const a = document.querySelector('#app').getBoundingClientRect(), r = c.getBoundingClientRect(), x = (r.left + r.width / 2 - a.left) * (1920 / a.width); ctx.fx.burst(x, 520, { n: 120, colors: [GAMES[id].c1, GAMES[id].c2, '#fff'], speed: 900 }); ctx.fx.ring(x, 520, GAMES[id].c1, 500, 0.7, 16); }
       await new Promise((r) => setTimeout(r, 1000));
     },
   };

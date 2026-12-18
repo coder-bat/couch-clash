@@ -4,7 +4,7 @@
 // Usage: node test/sim.js [port] [players]
 const { spawn } = require('child_process');
 const path = require('path');
-const { BotBrain } = require('../lib/bots');
+const { BotBrain, DEFAULT_ORDER } = require('../lib/bots');
 const PORT = +(process.argv[2] || 8123);
 const N = +(process.argv[3] || 14);
 if (typeof WebSocket === 'undefined') { console.error('Needs Node 22+ (global WebSocket)'); process.exit(1); }
@@ -65,7 +65,7 @@ function finish() {
   log('Done. TV msgs', stats.tvMsgs, 'TV MB', (stats.tvBytes / 1e6).toFixed(2), 'phone msgs', stats.phoneMsgs, 'max TV gap ms', stats.maxTvGap);
   log('Events', JSON.stringify(stats.ev));
   const games = Object.keys(stats.results);
-  let ok = games.length === 4;
+  let ok = games.length === DEFAULT_ORDER.length;
   for (const g of games) { const rows = stats.results[g]; if (rows.length !== N) { ok = false; log('!! wrong row count', g, rows.length); } }
   if (srvErr) ok = false;
   log(ok ? 'PASS' : 'FAIL', 'games:', games.join(','), 'errors:', stats.errors.length);

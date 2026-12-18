@@ -13,9 +13,10 @@ const GAMES = {
   tug: require('./lib/games/tug'),
   zoomies: require('./lib/games/zoomies'),
   boom: require('./lib/games/boom'),
+  quickdraw: require('./lib/games/quickdraw'),
 };
-const MIN_PLAYERS = { scribble: 2, tug: 2, zoomies: 1, boom: 2 };
-const GAME_ORDER = ['scribble', 'tug', 'zoomies', 'boom'];
+const MIN_PLAYERS = { scribble: 2, tug: 2, zoomies: 1, boom: 2, quickdraw: 2 };
+const GAME_ORDER = ['scribble', 'tug', 'zoomies', 'boom', 'quickdraw'];
 
 const args = process.argv.slice(2);
 const argVal = (name, def) => { const i = args.indexOf(name); return i >= 0 && args[i + 1] ? args[i + 1] : def; };
@@ -36,6 +37,7 @@ const COURT_QS = {
   scribble: [{ q: 'BEST DRAWING?', title: 'MASTERPIECE' }, { q: 'WORST DRAWING?', title: 'BEAUTIFULLY TERRIBLE' }, { q: 'WHO GUESSED THE WEIRDEST STUFF?', title: 'WILDEST GUESSER' }, { q: 'SECRET ART SCHOOL GRADUATE?', title: 'TOP OF THE CLASS' }],
   tug: [{ q: 'WHO PULLED HARDEST?', title: 'BICEPS OF STEEL' }, { q: 'WHO WAS ALL TALK?', title: 'ALL TALK' }, { q: 'WHO WOULD YOU WANT ON A REAL ROPE?', title: 'FIRST PICK FOREVER' }, { q: 'LOUDEST TRASH TALKER?', title: 'MOUTH OF THE COUCH' }],
   boom: [{ q: 'WHO\'S A MENACE?', title: 'CERTIFIED MENACE' }, { q: 'WHO CHOKED HARDEST?', title: 'CHOKED IT' }, { q: 'COOLEST UNDER PRESSURE?', title: 'ICE IN THE VEINS' }, { q: 'WHO SHOULD NEVER HOLD A REAL BOMB?', title: 'BUTTERFINGERS' }],
+  quickdraw: [{ q: 'FASTEST HANDS IN THE WEST?', title: 'FASTEST HANDS' }, { q: 'WHO FLINCHED AT EVERYTHING?', title: 'TWITCHY' }, { q: 'BEST POKER FACE?', title: 'STONE COLD' }],
   zoomies: [{ q: 'GOODEST DOG?', title: 'GOODEST DOG' }, { q: 'WHO CHOKED HARDEST?', title: 'CHOKED IT' }, { q: 'WHO CHASED THE SQUIRREL?', title: 'SQUIRREL BRAIN' }, { q: 'ZOOMIEST ZOOMER?', title: 'MAXIMUM ZOOMIES' }],
 };
 // House words: the room's own secret words (Scribble) and bomb categories (Tick Tick Boom), added in the lobby.
@@ -120,6 +122,7 @@ class Room {
     if (m.t === 'emote') return this.emote(p, m);
     if (m.t === 'house') return this.houseAdd(p, m);
     if (m.t === 'court') return this.courtVote(p, m);
+    if (m.t === 'bet') { if (this.game && this.phase === 'play' && this.game.bets) this.game.bets.place(p, m); return; }
     if (m.t === 'in' && this.game && this.phase === 'play') {
       if (this.game.has(p.id)) this.game.input(p, m);
       // Not in this game's roster (joined late or sat it out): the game's gallery hook gives them a job.
@@ -402,7 +405,7 @@ class Room {
       .map((p) => ({ id: p.id, name: p.name, avatar: p.avatar, color: p.color, score: p.score, on: p.connected, host: !!p.host, bot: !!p.bot, series: p.series || 0, crown: p.id === this._crown }));
   }
   tvSnap() {
-    return { t: 'state', s: { code: this.code, join: this.join, night: this.night, champ: this.lastChamp, headStart: HEAD_START, bounty: BOUNTY, phase: this.phase, ends: this.phaseEnds, data: this.phaseData, players: this.playersOut(), gameId: this.gameId, played: this.played, house: { words: this.house.words.length, cats: this.house.cats.length }, game: this.phase === 'play' && this.game ? this.game.tvState() : null } };
+    return { t: 'state', s: { code: this.code, join: this.join, night: this.night, champ: this.lastChamp, headStart: HEAD_START, bounty: BOUNTY, phase: this.phase, ends: this.phaseEnds, data: this.phaseData, players: this.playersOut(), gameId: this.gameId, played: this.played, house: { words: this.house.words.length, cats: this.house.cats.length }, game: this.phase === 'play' && this.game ? this.game.tvState() : null, bets: this.phase === 'play' && this.game && this.game.bets ? this.game.bets.tvState() : null } };
   }
   phoneSnap(p) {
     const inGame = !!(this.game && this.phase === 'play' && this.game.has(p.id));
@@ -435,6 +438,7 @@ class Room {
         me: { id: p.id, name: p.name, avatar: p.avatar, color: p.color, score: p.score, series: p.series || 0 }, night: this.night,
         count: this.roster().length, taken: { avatar: [...this.players.values()].filter((q) => q !== p).map((q) => q.avatar), color: [...this.players.values()].filter((q) => q !== p).map((q) => q.color) },
         bots: this.bots.length, data, inGame, game: inGame ? this.game.phoneState(p) : null, gallery: this.galleryFor(p, inGame),
+        bets: this.phase === 'play' && this.game && this.game.bets ? this.game.bets.phoneState(p) : null,
       },
     };
   }

@@ -1798,7 +1798,7 @@ function viewFreeze(s) {
     },
     html(g) {
       const me = S?.me || {}, col = meCol(), j = judge(g), pose = g.pose;
-      const badge = j ? `<div class="fz-badge ice">${gallery ? 'ICE JUDGE · ON THE COUCH' : `ICE JUDGE · ICED IN ROUND ${g.outRound}`}</div>` : g.finalist ? '<div class="fz-badge gold">IN THE POSE-OFF</div>' : `<div class="fz-badge">${g.poseoff ? 'POSE-OFF' : `ROUND ${g.round || 1} OF ${g.maxRounds || 1} · ${g.left || 0} DANCING`}</div>`;
+      const badge = j ? `<div class="fz-badge ice">${gallery ? 'ICE JUDGE · ON THE COUCH' : `ICE JUDGE · ${g.outLeft ? 'LEFT' : 'ICED'} IN ROUND ${g.outRound}`}</div>` : g.finalist ? '<div class="fz-badge gold">IN THE POSE-OFF</div>' : `<div class="fz-badge">${g.poseoff ? 'POSE-OFF' : `ROUND ${g.round || 1} OF ${g.maxRounds || 1} · ${g.left || 0} DANCING`}</div>`;
       const timer = g.ends && (g.sub === 'vote' || g.sub === 'freeze' || g.sub === 'ready') ? '<div class="fz-timer"><i></i></div>' : '';
       const sub = g.sub;
       if (sub === 'ready') {
@@ -1846,7 +1846,7 @@ function viewFreeze(s) {
           return `${badge}<div class="fz-big"><span class="fz-me">${avatarSVG(me.avatar || 0, col)}</span></div><div class="fz-hero lime">SAFE!</div>
             <div class="fz-tag">${n ? `${n} vote${n === 1 ? '' : 's'} against you. Not enough to ice you` : 'Nobody saw you move. Rock solid'}</div>${this.board(tally, iced)}`;
         }
-        const justIced = !gallery && g.outRound === g.round;
+        const justIced = !gallery && !g.outLeft && g.outRound === g.round;
         if (justIced) return `${badge}<div class="fz-big"><span class="fz-cube"><span class="fz-me">${avatarSVG(me.avatar || 0, col)}</span><i>${FZ_CUBE}</i></span></div><div class="fz-hero ice">ICED!</div>
             <div class="fz-tag">${g.outVotes || 0} people saw you move. You’re an ICE JUDGE now: keep voting</div>`;
         return `${badge}<div class="fz-q small">${iced.length ? 'THE ROOM HAS SPOKEN' : 'ROCK SOLID'}</div>${this.board(tally, iced)}`;

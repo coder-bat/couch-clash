@@ -795,7 +795,7 @@ function viewBoomOut(s) {
   const g = s.game;
   return {
     build(el) {
-      el.classList.add('center');
+      el.classList.add('center', 'bout');
       el.innerHTML = `<div class="hx" style="color:#ff4d4d">BOOM.</div><div class="sub">You’re out${g.place ? ` in ${ord(g.place)} place` : ''}. You’ve still got a job:</div>
         <div class="snipbox"><div class="sniph">${SCISSORS}<b>SNIP THE FUSE</b></div><div class="snips"></div><div class="snipnote sub"></div></div>
         <button class="btn sm boob" style="--bc:#FF8A00">BOO THE JUDGE</button>

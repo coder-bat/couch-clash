@@ -339,3 +339,7 @@ body.fast #floor { animation-duration: .35s; opacity: .7; }
 .boob { display: none; }
 .boob.on { display: block; animation: booWob .35s ease-in-out infinite alternate; }
 @keyframes booWob { from { transform: rotate(-3deg); } to { transform: rotate(3deg); } }
+.bout { gap: 10px; }
+.bout .hx { font-size: 36px; }
+.bout .reacts { gap: 6px; }
+.bout .reacts button { padding: 10px 4px; font-size: 17px; }

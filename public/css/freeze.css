@@ -33,8 +33,8 @@
 .fzp .fz-eye { width: 84%; filter: drop-shadow(0 0 22px #7ff3ff); animation: fzLook 2.4s ease-in-out infinite; }
 @keyframes fzBop { from { transform: translateY(0) rotate(-6deg); } to { transform: translateY(-14px) rotate(6deg); } }
 @keyframes fzLook { 0%, 100% { transform: translateX(-8px); } 50% { transform: translateX(8px); } }
-.fzp .fz-big:has(.fz-crown) { margin-top: 46px; }
-.fzp .fz-crown { position: absolute; top: -30%; left: 25%; width: 50%; filter: drop-shadow(0 0 16px #ffe600); animation: fzBop .6s ease-in-out infinite alternate-reverse; }
+.fzp .fz-big:has(.fz-crown) { margin-top: 52px; }
+.fzp .fz-big > i.fz-crown { position: absolute; top: -30%; left: 25%; width: 50%; filter: drop-shadow(0 0 16px #ffe600); animation: fzBop .6s ease-in-out infinite alternate-reverse; }
 .fzp .fz-cube { position: relative; display: block; width: 100%; }
 .fzp .fz-cube > .fz-me { width: 80%; margin: 10%; filter: saturate(.3) brightness(1.3) hue-rotate(-20deg); }
 .fzp .fz-cube > i { position: absolute; inset: 0; }

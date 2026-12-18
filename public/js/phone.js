@@ -1825,6 +1825,8 @@ function viewFreeze(s) {
       if (sub === 'vote') {
         const cands = g.cands || [];
         const mine = g.myVote;
+        if (!cands.length && !mine) return `${badge}<div class="fz-q">${g.poseoff ? 'BEST STATUE?' : 'WHO MOVED?'}</div>
+          <div class="fz-hero">WATCH THEM</div><div class="fz-tag">The room is voting. Enjoy the show</div>${timer}`;
         const grid = cands.map((c) => `<button class="fz-pick${mine === c.id ? ' picked' : ''}" data-id="${esc(c.id)}" style="--c:${COLORS[(c.color || 0) % 16]}">${fzFace(c)}<b>${esc(c.name || '')}</b></button>`).join('');
         const none = g.poseoff ? '' : `<button class="fz-pick none${mine === 'none' ? ' picked' : ''}" data-id="none"><span class="fz-face"><i>${FZ_CUBE}</i></span><b>NOBODY MOVED</b></button>`;
         return `${badge}<div class="fz-q">${g.poseoff ? 'BEST STATUE?' : 'WHO MOVED?'}</div>

@@ -8,8 +8,10 @@ export const GAMES = {
     how: [['swipe', 'Tap to run. Swipe up (or hit JUMP) to clear hurdles and grab bones'], ['eye', 'Squirrel on the TV? Freeze! Tap and your dog runs after it'], ['flag', 'Three bones give you the zoomies. Two races, then the podium']] },
   boom: { name: 'TICK TICK BOOM', lines: ['TICK TICK', 'BOOM'], c1: '#FF4D4D', c2: '#FFB000', music: 'boom', tag: 'Name a thing to pass the bomb. Don’t be holding it.',
     how: [['bomb', 'Get the bomb? Shout out a thing that fits the category'], ['eye', 'A judge says YES and you throw it on (or type it)'], ['boom', 'Holding it when it blows? You’re out, so snip their fuses']] },
+  hotseat: { name: 'HOT SEAT', lines: ['HOT', 'SEAT'], c1: '#FF5FA8', c2: '#FFB000', music: 'hotseat', tag: 'One of you spills. The rest of you guess.',
+    how: [['chair', 'Someone takes the hot seat and secretly sets a dial about themselves'], ['talk', 'Grill them out loud! They can only answer with buttons'], ['dial', 'Lock your guess. Closest scores, dead on scores big']] },
 };
-export const ORDER = ['scribble', 'tug', 'zoomies', 'boom'];
+export const ORDER = ['scribble', 'tug', 'zoomies', 'boom', 'hotseat'];
 
 const S = (c, inner) => `<svg viewBox="0 0 100 100" fill="none" stroke="${c}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" style="filter:drop-shadow(0 0 6px ${c})">${inner}</svg>`;
 export const ICON = {
@@ -23,6 +25,9 @@ export const ICON = {
   flag: (c) => S(c, `<path d="M26 90 L26 12"/><path d="M26 14 L80 14 L80 52 L26 52"/><path d="M26 14 h13.5 v9.5 h-13.5z M53 14 h13.5 v9.5 h-13.5z M39.5 23.5 h13.5 v9.5 h-13.5z M66.5 23.5 h13.5 v9.5 h-13.5z M26 33 h13.5 v9.5 h-13.5z M53 33 h13.5 v9.5 h-13.5z M39.5 42.5 h13.5 v9.5 h-13.5z M66.5 42.5 h13.5 v9.5 h-13.5z" fill="${c}" stroke-width="0"/>`),
   bomb: (c) => S(c, `<circle cx="44" cy="58" r="28"/><path d="M60 34 L68 26"/><path d="M68 26 Q76 14 86 18" stroke="#FFB000"/><circle cx="88" cy="16" r="4" fill="#FFE600" stroke="#FFE600"><animate attributeName="r" values="2;6;2" dur=".5s" repeatCount="indefinite"/></circle><path d="M32 46 Q36 40 42 40" stroke="#fff"/>`),
   boom: (c) => S(c, `<path d="M50 8 L58 34 L84 20 L68 44 L94 54 L66 62 L76 90 L52 72 L34 94 L36 66 L8 64 L30 48 L14 24 L40 34 Z"/><circle cx="50" cy="52" r="8" fill="${c}"/>`),
+  chair: (c) => S(c, `<path d="M24 58 Q20 14 50 12 Q80 14 76 58"/><path d="M28 50 L72 50"/><path d="M14 54 Q14 44 22 44 Q30 44 30 54 L30 76 L14 76 Z M86 54 Q86 44 78 44 Q70 44 70 54 L70 76 L86 76 Z"/><path d="M30 68 L70 68"/><path d="M20 76 L20 88 M80 76 L80 88" stroke="#FFE600"/><path d="M50 -4 L50 6" stroke="#FFE600"/><path d="M36 30 L50 22 L64 30" opacity=".5"/>`),
+  talk: (c) => S(c, `<path d="M10 16 H62 Q68 16 68 22 V46 Q68 52 62 52 H32 L20 64 L22 52 H16 Q10 52 10 46 Z"/><path d="M34 26 Q34 21 39 21 Q44 21 44 26 Q44 30 39 32 L39 36" stroke-width="4"/><circle cx="39" cy="44" r="2.5" fill="${c}"/><path d="M48 58 H84 Q90 58 90 64 V80 Q90 86 84 86 H80 L82 96 L70 86 H54 Q48 86 48 80 Z" stroke="#FFE600"/><path d="M60 72 H78" stroke="#FFE600"/>`),
+  dial: (c) => S(c, `<path d="M14 72 A38 38 0 1 1 86 72"/><path d="M50 72 L72 38" stroke="#FFE600"/><circle cx="50" cy="72" r="7" fill="${c}"/><path d="M20 50 L27 53 M30 30 L36 35 M50 22 L50 30 M70 30 L64 35 M80 50 L73 53" stroke-width="4"/><path d="M30 90 L70 90" opacity=".5"/>`),
   crown: (c = '#FFE600') => `<svg viewBox="0 0 100 70"><path d="M8 60 L14 18 L34 40 L50 6 L66 40 L86 18 L92 60 Z" fill="${c}" stroke="#140a2e" stroke-width="5" stroke-linejoin="round"/><circle cx="50" cy="44" r="7" fill="#FF2E88" stroke="#140a2e" stroke-width="3"/></svg>`,
 };
 

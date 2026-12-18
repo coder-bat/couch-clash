@@ -10,6 +10,7 @@ import scribble from './scribble.js';
 import tug from './tug.js';
 import zoomies from './zoomies.js';
 import boom from './boom.js';
+import hotseat from './hotseat.js';
 import * as hype from './hype.js';
 
 const $ = (s) => document.querySelector(s);
@@ -60,7 +61,7 @@ const ctx = {
 };
 window.__cc = ctx;
 
-const SCENES = { lobby: shell.lobby, select: shell.select, intro: shell.intro, results: shell.results, court: shell.court, scoreboard: shell.scoreboard, final: shell.final, 'play:scribble': scribble, 'play:tug': tug, 'play:zoomies': zoomies, 'play:boom': boom };
+const SCENES = { lobby: shell.lobby, select: shell.select, intro: shell.intro, results: shell.results, court: shell.court, scoreboard: shell.scoreboard, final: shell.final, 'play:scribble': scribble, 'play:tug': tug, 'play:zoomies': zoomies, 'play:boom': boom, 'play:hotseat': hotseat };
 const MUSIC = { lobby: 'lobby', select: 'select', intro: null, results: 'score', court: 'select', scoreboard: 'score', final: 'score' };
 let scene = null, sceneKey = null, booted = false, switching = false, pending = false;
 const keyOf = (s) => (s.phase === 'play' ? 'play:' + s.gameId : s.phase);

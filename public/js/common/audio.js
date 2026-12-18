@@ -10,6 +10,7 @@ const TRACKS = {
   tug:      { bpm: 132, root: 43, scale: 'phryg', chords: [0, 1, 0, 6], kick: 'x...x...x...x.x.', snare: '....x.......x...', hat: 'xxxxxxxxxxxxxxxx', bass: 'xxx.xxx.xxx.xxx.', arp: [0, 7, 12, 7], arpRate: 4, pad: 0 },
   zoomies:  { bpm: 150, root: 52, scale: 'major', chords: [0, 3, 4, 4], kick: 'x...x...x...x...', snare: '....x.......x.xx', hat: '.x.x.x.x.x.x.x.x', bass: 'x.x.x.x.x.x.x.x.', arp: [0, 4, 7, 11, 12, 7], arpRate: 4, pad: 0 },
   boom:     { bpm: 120, root: 45, scale: 'phryg', chords: [0, 0, 1, 0], kick: 'x.......x..x....', snare: '........x.......', hat: '..x...x...x...x.', bass: 'x.......x..x....', arp: [0, 3, 7, 3], arpRate: 2, pad: 1 },
+  hotseat:  { bpm: 92, root: 50, scale: 'dorian', chords: [0, 3, 1, 4], kick: 'x.....x...x.....', snare: '....x.......x...', hat: '..x...x...x.x.x.', bass: 'x..x....x.x.....', arp: [0, 4, 7, 9, 7, 4], arpRate: 2, pad: 1, pluck: 1 },
   score:    { bpm: 118, root: 48, scale: 'major', chords: [0, 5, 3, 4], kick: 'x...x...x...x...', snare: '....x.......x...', hat: 'x.x.x.x.x.x.x.x.', bass: 'x..x..x...x..x..', arp: [0, 4, 7, 12, 7, 4], arpRate: 4, pad: 1 },
 };
 
@@ -99,6 +100,8 @@ class Sound {
       case 'scorebar': this.osc('triangle', NOTE(60 + (opt.n || 0)), t, 0.18, 0.12, null, { verb: 0.3 }); break;
       case 'drumroll': for (let i = 0; i < 24; i++) this.noiseHit(t + i * 0.05, 0.06, 0.1 + i * 0.01, { f: 2500, q: 0.5 }); break;
       case 'stamp': this.osc('sine', 90, t, 0.4, 0.7, null, { slide: 0.5 }); this.noiseHit(t, 0.3, 0.4, { type: 'lowpass', f: 1500 }); break;
+      case 'notch': this.osc('triangle', 700 + (opt.n || 0) * 45, t, 0.04, 0.1); this.noiseHit(t, 0.02, 0.06, { type: 'highpass', f: 4500 }); break;
+      case 'clunk': this.osc('square', 150, t, 0.14, 0.2, null, { slide: 0.45 }); this.noiseHit(t, 0.09, 0.35, { type: 'lowpass', f: 1800 }); this.osc('sine', 1320, t + 0.09, 0.3, 0.12, null, { verb: 0.4 }); break;
       case 'chat': this.osc('sine', 900 + Math.random() * 300, t, 0.07, 0.06); break;
     }
   }

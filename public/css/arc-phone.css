@@ -77,3 +77,6 @@
 /* scribble ONE CRAYON remix */
 .crayon { display: flex; align-items: center; gap: 10px; justify-content: center; font-family: Bungee; font-size: 14px; color: #fff; padding: 8px 12px; border-radius: 14px; border: 2px dashed #ff2e88; background: #ff2e8822; }
 .crayon i { width: 54px; height: 16px; border-radius: 3px 10px 10px 3px; background: linear-gradient(90deg, #111 0 78%, #f4efe0 78% 84%, #111 84%); box-shadow: 0 0 0 2px #fff; }
+/* Tug Wars POWER SURGE remix: the phone frame crackles while your team's taps count triple */
+body.arcsurge::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 30; border: 8px solid #ffe600; border-radius: 18px; box-shadow: inset 0 0 50px #ffe600, 0 0 40px #ffe600; animation: surgeFlick .16s steps(2) infinite; }
+@keyframes surgeFlick { 50% { border-color: #fff; box-shadow: inset 0 0 90px #ffe600 } }

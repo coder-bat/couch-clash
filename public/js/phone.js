@@ -164,6 +164,7 @@ function render() {
     if (hm) addMenu();
   }
   cur?.update?.(S);
+  arcLive(S);
 }
 function addMenu() {
   const m = document.createElement('div'); m.className = 'menu';
@@ -318,6 +319,13 @@ function remixDrawPad(el, g) {
   const b = el.querySelector('.pal button[data-c="0"]'); if (b) b.click();
   const pal = el.querySelector('.pal'); if (pal) pal.outerHTML = `<div class="crayon"><i></i>ONE CRAYON REMIX: BLACK ONLY</div>`;
 }
+// Tug Wars POWER SURGE remix: while lightning is on your team, the whole phone crackles (TAP NOW!).
+function arcLive(s) {
+  const on = !!(s && s.phase === 'play' && s.game && s.game.surge && s.game.surge > net.now());
+  if (on === document.body.classList.contains('arcsurge')) return;
+  document.body.classList.toggle('arcsurge', on);
+  if (on) { buzz([50, 40, 50]); sound.play('power'); fx.pop('POWER SURGE! TAP!', fx.w / 2, fx.h * 0.16, '#FFE600', 34, 1.2); }
+}
 function viewVote() {
   let el, built = '', lastStep = '', mine = null, sentAt = 0, revT = 0, pickOpen = false;
   const v = () => S.data.vote;
@@ -373,7 +381,7 @@ function viewVote() {
     if (vo.step === 'wait') t.textContent = `OPENS IN ${left(vo.opens)}`;
     else if (vo.step === 'vote') setTimer(t, left(vo.ends));
     else t.textContent = '';
-    el.querySelector('.vq').textContent = vo.step === 'wait' ? 'GET READY TO VOTE' : vo.step === 'reveal' ? (el.classList.contains('shown') ? 'THE ROOM PICKED' : 'AND THE ROOM PICKED…') : vo.opts.length > 1 ? (mine == null ? 'TAP ONE!' : 'CHANGE IT ANY TIME') : 'UP NEXT';
+    el.querySelector('.vq').textContent = vo.step === 'wait' ? 'GET READY' : vo.step === 'reveal' ? (el.classList.contains('shown') ? 'THE ROOM PICKED' : 'AND THE ROOM PICKED…') : vo.opts.length > 1 ? (mine == null ? 'TAP ONE!' : 'CHANGE IT ANY TIME') : 'UP NEXT';
   }
   function step(s) {
     const vo = v(); if (!vo || vo.step === lastStep) return; const prev = lastStep; lastStep = vo.step;

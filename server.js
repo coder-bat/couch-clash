@@ -47,7 +47,9 @@ const PUB = path.join(__dirname, 'public');
 // Warm-up (the first ARC.warm games, normal points), Main event (double points), Finale (the last game, double
 // points plus catch-up powers for the players at the bottom). A night is ARC.min..ARC.max games long; once every
 // game has been played the vote offers remixes (a game played again with a twist, see BaseGame.REMIXES).
-const ARC = { min: 6, max: 7, warm: 2, voteSecs: 12, revealMs: 3800, soloMs: 2600, firstMs: 1500, actMs: { warm: 4300, main: 4800, finale: 8600 } };
+// ARC_PACE (tests and screenshot runs only) stretches the vote and act-card timings so slow headless captures can catch them.
+const PACE = Math.min(6, Math.max(1, +process.env.ARC_PACE || 1));
+const ARC = { min: 6, max: 7, warm: 2, voteSecs: 12 * PACE, revealMs: 3800 * PACE, soloMs: 2600 * PACE, firstMs: 1500, actMs: { warm: 4300 * PACE, main: 4800 * PACE, finale: 8600 * PACE } };
 const ACTS = { warm: { name: 'WARM-UP', mult: 1 }, main: { name: 'MAIN EVENT', mult: 2 }, finale: { name: 'FINALE', mult: 2 } };
 // Catch-up powers, dealt from the bottom of the board up: last place gets the rocket.
 const POWERS = { rocket: { mult: 3 }, pickpocket: { pts: 250 }, headstart: { pts: 200 } };

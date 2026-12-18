@@ -37,8 +37,8 @@ export function select(ctx) {
       <div class="acin"><div class="amarq">${g.lines.map(esc).join('<br>')}</div>
         <div class="ascr"><canvas width="306" height="226"></canvas></div>
         ${o.remix ? `<div class="arx"><i>${REMIX_SVG(g.c1)}</i><div><b>REMIX · ${esc(o.remix.name)}</b><span>${esc(o.remix.line)}</span></div></div>` : `<div class="atag">${esc(g.tag)}</div>`}
-        <div class="avotes"><b class="acnt">0</b><div class="afaces"></div></div></div>
-      ${o.remix ? '<div class="aribbon">REMIX</div>' : ''}${mult > 1 ? `<div class="ax2">${BURST_SVG('x2')}</div>` : ''}<div class="apick">PICKED!</div></div>`;
+        <div class="avotes"><b class="acnt">0</b><div class="afaces"></div></div>${o.remix ? '<div class="aribbon">REMIX</div>' : ''}</div>
+      ${mult > 1 ? `<div class="ax2">${BURST_SVG('x2')}</div>` : ''}<div class="apick">PICKED!</div></div>`;
   }
   function faces(s) {
     const v = s.data.vote; if (!v || single) return;

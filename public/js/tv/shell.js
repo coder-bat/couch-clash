@@ -244,6 +244,7 @@ export function scoreboard(ctx) {
       const gr = s.data.grudge;
       if (gr && gr.length === 2) {
         const [a, b] = gr.map((id) => ctx.P(id));
+        el.classList.add('hasgrudge'); // rows slide left so the card never covers the scores
         el.insertAdjacentHTML('beforeend', `<div class="grudge"><h3>GRUDGE MATCH</h3><div class="vs"><span style="--c:${ctx.col(a)}"><i>${ctx.av(a)}</i>${esc(a?.name)}</span><b>VS</b><span style="--c:${ctx.col(b)}"><i>${ctx.av(b)}</i>${esc(b?.name)}</span></div><p>Only ${Math.abs((a?.score || 0) - (b?.score || 0))} points apart</p></div>`);
         setTimeout(() => ctx.sound.play('stamp'), 4200);
       }

@@ -190,6 +190,7 @@ body { background: #05020f; }
 .bountybar .coins i:nth-child(2) { animation-delay: .17s } .bountybar .coins i:nth-child(3) { animation-delay: .34s } .bountybar .coins i:nth-child(4) { animation-delay: .51s } .bountybar .coins i:nth-child(5) { animation-delay: .68s } .bountybar .coins i:nth-child(6) { animation-delay: .85s }
 @keyframes coinFly { 0% { transform: translate(0, 0); opacity: 0; } 15% { opacity: 1; } 50% { transform: translate(-170px, -70px) rotate(180deg); } 100% { transform: translate(-340px, 0) rotate(360deg); opacity: 0; } }
 .grudge { position: absolute; right: 40px; top: 60px; width: 380px; padding: 18px 20px; border-radius: 28px; text-align: center; background: linear-gradient(160deg, #ff2e8830, #12063aee); border: 3px solid #ff2e88; box-shadow: 0 0 40px #ff2e8855; animation: grudgeIn .6s 4.2s cubic-bezier(.2,1.7,.4,1) both; transform: rotate(3deg); }
+.board.hasgrudge .rows { left: 140px; right: 460px; }
 @keyframes grudgeIn { from { transform: scale(2.4) rotate(-20deg); opacity: 0; } }
 .grudge h3 { font-family: Bungee; font-size: 40px; color: #fff; text-shadow: 0 0 14px #ff2e88; }
 .grudge .vs { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 8px 0; }

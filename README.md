@@ -15,7 +15,7 @@
 <p align="center">
   Couch Clash is a party arcade built for a full living room. The TV shows the game,<br>
   every guest plays from their own phone's browser, and it all runs on your own computer over home Wi-Fi.<br>
-  Four games, built for 14 people at once. Nothing to install on the phones, nothing to pay for, nothing to sign up for.
+  Seven games, built for 14 people at once. Nothing to install on the phones, nothing to pay for, nothing to sign up for.
 </p>
 
 <p align="center">
@@ -45,7 +45,7 @@ node server.js
 
 1. Open **http://localhost:8080/tv** on the computer that's plugged into the TV. Press **F** for full screen, then press any key to power up the cabinet (this also switches the sound on).
 2. Guests scan the QR code on the TV with their phone camera, type a name, pick a critter, and they're in.
-3. The first person to join is the **host**. Their phone gets the START button, picks each game and moves things along.
+3. The first person to join is the **host**. Their phone gets the START button and moves things along. The whole room votes on each next game.
 
 > [!TIP]
 > On a Mac, the first run may ask whether `node` can accept incoming connections. Click **Allow**, or the phones won't be able to reach it.
@@ -84,7 +84,30 @@ node server.js --bots 14 --demo   # the bots play the whole show while you watch
       The bomb lands on you with a category, like "a fruit". Type something that fits, then choose who gets it next: a neighbour, anyone in the ring, or straight back at whoever threw it to you for a revenge bonus. Say it out loud and a judge from the room rules YES or NO, the crowd can boo a bad call, and a snip cuts someone's fuse short. Holding it when it blows? You're out. Last one standing wins.
     </td>
   </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🤠 Quick Draw</h3>
+      Two critters, one sunset, a duel. Phone down by your side, thumb on the screen: that's your holster. The TV teases with fake-outs, and the moment it yells DRAW you lift and slam. Flinch early and you misfire. Winners stay on as king of the hill, and everyone watching bets chips on who walks away.
+    </td>
+    <td width="50%" valign="top">
+      <h3>🧊 FREEZE!</h3>
+      Dance till the music dies, then don't move a muscle. Tap your phone to the beat while the music plays; when it cuts, thumb down and hold dead still. The phone looks the same either way, so you have to listen. Wobble and you're frozen into the DJ crew, who hype the floor and try to tempt the last dancers into moving. Needs 3 or more.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🔥 Hot Seat</h3>
+      One player takes the hot seat and secretly sets a dial about themselves, like "how scared of spiders are you?". Everyone else grills them out loud while they answer with reaction buttons only, then the room locks in guesses. Dead-on guesses score big, and so does a seat nobody can read. Needs 3 or more.
+    </td>
+    <td width="50%" valign="top"></td>
+  </tr>
 </table>
+
+### 🌙 The night
+
+A night is six to eight games with a shape. Two warm-up games, then the **main event** at double points, then a **finale** at double points where the players at the bottom get a catch-up power: a rocket that triples their points, a pickpocket that steals from the leader, or a head start. Before each game the TV shows two options and every phone votes. When a game comes back a second time it comes back as a **remix**, like Scribble's ONE CRAYON or Tick Tick Boom's THREE BOMBS.
+
+During Tug Wars and Quick Draw the whole room can **bet chips** on a side for a few seconds. At the end of the night the TV plays a **highlight reel** of the best moments (the comeback pull, the fastest draw, the bullseye guess), hands out **awards**, then crowns the champ. Champions, records and rivalries go into a **hall of fame** that the lobby shows next time (saved to `data/hall.json`; bots don't count).
 
 After every game the **room court** asks a question like "Who pulled hardest?" and everyone votes on their phone; the winner gets +50. In the lobby, players can drop their own secret words and categories into the **house jar**, and they turn up in Scribble and Tick Tick Boom.
 
@@ -113,7 +136,7 @@ Scores carry across games. The leader wears the crown, and anyone who beats them
 | <kbd>F</kbd> | Full screen |
 | <kbd>M</kbd> | Mute or unmute |
 | <kbd>Space</kbd> / <kbd>Enter</kbd> | Start, or move to the next screen |
-| <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd> | Pick a game on the game select screen |
+| <kbd>Space</kbd> on the vote | Skip the vote and take the leader |
 | <kbd>B</kbd> / <kbd>Shift</kbd>+<kbd>B</kbd> | Add a practice bot / remove all bots |
 | <kbd>E</kbd> | End the current game early |
 | <kbd>L</kbd> | Back to the lobby (scores stay) |
@@ -126,6 +149,7 @@ Scores carry across games. The leader wears the crown, and anyone who beats them
 | `--url http://192.168.1.20:8080` | Force the address shown in the QR code |
 | `--bots 13` | Add practice bots |
 | `--demo` | Let the bots play every game by themselves |
+| `--hall data/hall.json` | Where the hall of fame is saved |
 
 ## 🛟 Troubleshooting
 
@@ -162,7 +186,10 @@ Open the "Phones" address the server prints, with `/tv` on the end instead of `/
 
 ```
 server.js            HTTP + WebSocket server, rooms, lobby and scoring
-lib/games/           one file per game (scribble, tug, zoomies, boom)
+lib/games/           one file per game (scribble, tug, zoomies, boom, quickdraw, freeze, hotseat)
+lib/moments.js       the night's highlight reel and awards
+lib/hall.js          the hall of fame file
+lib/bets.js          chip bets during a game
 lib/content.js       drawing words and bomb categories
 lib/bots.js          practice bots
 public/tv.html       the TV screen       → public/js/tv/
@@ -176,7 +203,7 @@ Run the full 14-player simulation with:
 npm test
 ```
 
-It plays all four games end to end and prints `PASS` or `FAIL`. Want your own words? Add them to `lib/content.js`.
+It plays a whole night, every game at least once, end to end and prints `PASS` or `FAIL`. Want your own words? Add them to `lib/content.js`.
 
 ## 📜 License
 

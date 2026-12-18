@@ -19,6 +19,7 @@ const GAMES = {
   freeze: require('./lib/games/freeze'),
   hotseat: require('./lib/games/hotseat'),
 };
+const INTRO_SECS = 24; // the rules screen before each game (was 10: too fast to read)
 const MIN_PLAYERS = { scribble: 2, tug: 2, zoomies: 1, boom: 2, quickdraw: 2, freeze: 3, hotseat: 3 };
 const GAME_ORDER = ['scribble', 'tug', 'zoomies', 'boom', 'quickdraw', 'freeze', 'hotseat'];
 
@@ -258,7 +259,8 @@ class Room {
     const slot = this.arc.log.length, act = this.actOf(slot);
     this.arc.cur = { game: id, remix: remix || null, slot, act };
     this.gameId = id;
-    this.setPhase('intro', 10, { game: id, remix: remix || null, act, mult: ACTS[act].mult, slot });
+    // Long enough for the whole room to read the rules aloud; a twist adds a card to read. The host can skip.
+    this.setPhase('intro', remix ? INTRO_SECS + 6 : INTRO_SECS, { game: id, remix: remix || null, act, mult: ACTS[act].mult, slot });
     return true;
   }
   startGame() {

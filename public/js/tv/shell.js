@@ -236,7 +236,7 @@ export function scoreboard(ctx) {
       const box = el.querySelector('.rows');
       rows = board.map((b) => {
         const p = ctx.P(b.id), c = ctx.col(p), from = prev[b.id] ?? 0;
-        const r = h(`<div class="brow" style="--c:${c};--c2:${c}55"><div class="rk"></div><div class="av">${ctx.av(p)}${b.id === s.data.crown ? `<span class="lead">${CROWN_SVG}</span>` : ''}</div><div class="nm">${esc(p?.name)}${(p?.series || 0) ? STARS(p.series) : ''}</div><div class="trk"><div class="fill"></div></div><div class="sc">${from}</div><div class="gain">+${b.score - from}</div></div>`);
+        const r = h(`<div class="brow" style="--c:${c};--c2:${c}55"><div class="rk"></div><div class="av">${ctx.av(p)}${b.id === s.data.crown ? `<span class="lead">${CROWN_SVG}</span>` : ''}</div><div class="nm">${esc(p?.name)}${(p?.series || 0) ? STARS(p.series) : ''}</div><div class="trk"><div class="fill"></div></div><div class="sc">${from}</div><div class="gain">${b.score - from < 0 ? '−' + (from - b.score) : '+' + (b.score - from)}</div></div>`);
         box.appendChild(r);
         return { el: r, from, to: b.score, max, oldRank: before.findIndex((x) => x.id === b.id), newRank: board.indexOf(b), step };
       });

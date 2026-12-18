@@ -243,6 +243,8 @@ class Room {
     const board = this.board();
     const champ = board[0] && board[0].score > 0 ? this.players.get(board[0].id) : null;
     // Count each night's win once, even if the host goes back to the lobby and crowns again.
+    // If the host crowns again later the same night with a new leader, the star moves to them.
+    if (this.crownedNight === this.night && this.lastChamp !== (champ ? champ.id : null)) { const old = this.players.get(this.lastChamp); if (old && old.series) old.series--; this.crownedNight = null; }
     if (this.crownedNight !== this.night) { this.crownedNight = this.night; if (champ) champ.series = (champ.series || 0) + 1; this.lastChamp = champ ? champ.id : null; }
     this.setPhase('final', 0, { board, night: this.night, champ: champ ? champ.id : null });
   }

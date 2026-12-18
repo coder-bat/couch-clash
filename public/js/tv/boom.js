@@ -72,7 +72,7 @@ export default function boom(ctx) {
       const left = Math.max(0, (b.aim - ctx.now()) / 1000);
       x.save(); x.setLineDash([16, 14]); x.lineDashOffset = -t * 80; x.lineCap = 'round';
       for (const s of seats) {
-        if (s.id === b.holder || !g.alive.includes(s.id)) continue;
+        if (s.id === b.holder || !g.alive.includes(s.id) || [...bombs.values()].some((o) => o !== b && o.holder === s.id)) continue;
         const back = s.id === b.from, wob = Math.sin(t * 9 + s.a * 4) * 0.5 + 0.5;
         x.strokeStyle = back ? `rgba(255,60,120,${0.55 + wob * 0.4})` : `rgba(255,200,60,${0.18 + wob * 0.25})`; x.lineWidth = back ? 6 : 4;
         x.beginPath(); x.moveTo(hs.x, hs.y); x.quadraticCurveTo((hs.x + s.x) / 2 + (CX - (hs.x + s.x) / 2) * 0.4, (hs.y + s.y) / 2 - 90, s.x, s.y); x.stroke();

@@ -33,6 +33,7 @@ const ctx = {
     return svgCache.get(key);
   },
   now: () => net.now(),
+  send: (o) => net.send(o), // e.g. a scene asking the server to resend its drawing after a reload
   host(a, extra = {}) { net.send({ t: 'host', a, ...extra }); },
   toast(text, ms = 2600) { const t = $('#toast'); t.textContent = text; t.classList.add('on'); clearTimeout(ctx._tt); ctx._tt = setTimeout(() => t.classList.remove('on'), ms); },
   banner(html, color = '#fff', opts = {}) {

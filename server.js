@@ -111,7 +111,7 @@ class Room {
       }
       return this.joinPhone(conn, c, m);
     }
-    if (c.role === 'tv') { if (m.t === 'host') this.hostAction(null, m); return; }
+    if (c.role === 'tv') { if (m.t === 'host') this.hostAction(null, m); else if (m.t === 'resync' && this.game && this.phase === 'play') { const sync = this.game.tvSync(); if (sync) this.send(conn, sync); } return; }
     if (c.role !== 'phone') return;
     const p = this.players.get(c.pid); if (!p) return;
     if (m.t === 'profile') return this.profile(p, m);

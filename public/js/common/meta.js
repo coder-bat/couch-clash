@@ -7,7 +7,7 @@ export const GAMES = {
   zoomies: { name: 'ZOOMIES', lines: ['ZOOMIES'], c1: '#B6FF00', c2: '#FF8A00', music: 'zoomies', tag: 'Fourteen pups. One track. Absolute chaos.',
     how: [['swipe', 'Tap to run. Swipe up (or hit JUMP) to clear hurdles and grab bones'], ['eye', 'Squirrel on the TV? Freeze! Tap and your dog runs after it'], ['flag', 'Three bones give you the zoomies. Two races, then the podium']] },
   boom: { name: 'TICK TICK BOOM', lines: ['TICK TICK', 'BOOM'], c1: '#FF4D4D', c2: '#FFB000', music: 'boom', tag: 'Name a thing to pass the bomb. Don’t be holding it.',
-    how: [['bomb', 'Get the bomb and your phone shows a category'], ['type', 'Type something that fits to pass it on'], ['boom', 'Holding it when it blows? You’re out']] },
+    how: [['bomb', 'Get the bomb? Shout out a thing that fits the category'], ['eye', 'A judge says YES and you throw it on (or type it)'], ['boom', 'Holding it when it blows? You’re out, so snip their fuses']] },
 };
 export const ORDER = ['scribble', 'tug', 'zoomies', 'boom'];
 

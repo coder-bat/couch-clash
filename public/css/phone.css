@@ -307,3 +307,69 @@ body.fast #floor { animation-duration: .35s; opacity: .7; }
 .pill.cwin i { width: 18px; height: 18px; display: block; transform: rotate(-30deg); }
 .pill.cwin svg { width: 100%; height: 100%; display: block; }
 .courtv .cskip { align-self: center; }
+/* ---------------- drop 2: Tug Wars, the Mole and the crowd ---------------- */
+/* Secret card after the draft: moles learn who they really pull for, everyone else learns a mole exists. */
+.secret { position: absolute; inset: 0; z-index: 8; display: grid; place-items: center; padding: 22px; background: radial-gradient(circle at 50% 40%, #1a0b44ee, #05011af5 75%); animation: scIn .5s cubic-bezier(.2,1.3,.4,1) both; }
+.secret.out { animation: scOut .4s ease-in both; }
+@keyframes scIn { from { opacity: 0; transform: scale(1.12); } }
+@keyframes scOut { to { opacity: 0; transform: scale(.9) translateY(30px); } }
+.secret .sc-in { position: relative; width: min(100%, 360px); padding: 26px 20px 20px; border-radius: 28px; text-align: center; background: linear-gradient(170deg, #2a1658, #0d0626); border: 4px solid var(--tc); box-shadow: 0 0 40px color-mix(in srgb, var(--tc) 55%, transparent), 0 14px 0 #0008; animation: scFlip .9s cubic-bezier(.2,1.2,.4,1) both; transform-origin: 50% 50%; }
+@keyframes scFlip { 0% { transform: perspective(700px) rotateY(180deg) scale(.7); filter: brightness(.2); } 55% { transform: perspective(700px) rotateY(-12deg) scale(1.04); filter: none; } 100% { transform: none; } }
+.secret .sc-in::before { content: ''; position: absolute; inset: 10px; border-radius: 20px; border: 2px dashed #ffffff22; pointer-events: none; }
+.secret .sc-tag { display: inline-block; font-family: Bungee; font-size: 12px; letter-spacing: .14em; padding: 4px 12px; border-radius: 99px; background: #ff4d4d; color: #fff; transform: rotate(-3deg); box-shadow: 0 3px 0 #0007; }
+.secret .sc-art { position: relative; width: 150px; margin: 10px auto 4px; filter: drop-shadow(0 8px 0 #0007) drop-shadow(0 0 22px var(--tc)); }
+.secret .sc-art svg { width: 100%; height: auto; display: block; }
+.secret .sc-art.mole { width: 170px; animation: moleSneak 2.2s ease-in-out infinite; }
+@keyframes moleSneak { 0%, 100% { transform: translateX(-6px) rotate(-4deg); } 50% { transform: translateX(6px) rotate(4deg); } }
+.secret .sc-art:not(.mole) > svg { width: 110px; margin: 0 auto; }
+.secret .sc-q { position: absolute; right: -6px; bottom: -6px; width: 74px; transform: rotate(10deg); animation: peek 1.6s ease-in-out infinite; }
+@keyframes peek { 0%, 100% { transform: translateY(6px) rotate(10deg); } 50% { transform: translateY(-4px) rotate(4deg); } }
+.secret h2 { font-family: Bungee; font-size: 34px; line-height: 1; color: #fff; text-shadow: 0 4px 0 #0b0620, 0 0 24px var(--tc); margin: 6px 0 8px; }
+.secret.ismole h2 { font-size: 38px; animation: pulse .8s ease-in-out infinite; }
+.secret p { font: 700 17px/1.35 Rubik; color: #e7dcff; }
+.secret small { display: block; margin-top: 10px; font: 800 12px Rubik; letter-spacing: .1em; text-transform: uppercase; color: #9d8fd6; }
+/* The mole's tiny private reminder: a pair of shades in the corner, nearly invisible from the next seat. */
+.eyespad .molemark, .molemark { position: absolute; left: 14px; bottom: max(14px, env(safe-area-inset-bottom)); width: 26px; opacity: .32; z-index: 2; }
+.molemark svg { width: 100%; height: auto; display: block; }
+.molemark.inline { position: fixed; left: 14px; bottom: 14px; }
+
+/* Mole vote */
+.vhead { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.vhead i { width: 70px; flex: none; filter: drop-shadow(0 0 12px #ff2e8888); animation: moleSneak 2.2s ease-in-out infinite; }
+.vhead i svg { width: 100%; height: auto; display: block; }
+.vhead .hx { font-size: 36px; color: #fff; text-shadow: 0 0 18px var(--me); }
+.vgrid { flex: 1; align-content: start; }
+.vcard { position: relative; appearance: none; font: inherit; }
+.vcard .vx { position: absolute; top: 34px; left: 50%; width: 58px; margin-left: -29px; opacity: 0; transform: translateY(-30px) scale(1.4); transition: opacity .2s, transform .3s cubic-bezier(.2,1.6,.4,1); }
+.vcard .vx svg { width: 100%; display: block; }
+.vcard.on { border-color: #ffe600; box-shadow: 0 5px 0 #0007, 0 0 0 3px #ffe600, 0 0 26px #ffe600; }
+.vcard.on .vx { opacity: 1; transform: none; }
+.vcard.on::after { content: 'MOLE?'; position: absolute; top: -10px; left: 50%; transform: translateX(-50%) rotate(-4deg); font-family: Bungee; font-size: 11px; padding: 2px 8px; border-radius: 99px; background: #ffe600; color: #140a2e; }
+.vstat { text-align: center; min-height: 46px; }
+
+/* Mole reveal */
+.revw { display: flex; flex-direction: column; align-items: center; gap: 8px; transition: transform .4s, opacity .4s; }
+.revw .rmole { width: 130px; filter: drop-shadow(0 0 22px #ff2e88); animation: drum .18s ease-in-out infinite alternate; }
+.revw .rmole svg { width: 100%; height: auto; display: block; }
+@keyframes drum { from { transform: rotate(-4deg) scale(.98); } to { transform: rotate(4deg) scale(1.03); } }
+.revw.done { transform: scale(.7); opacity: .0; height: 0; overflow: hidden; }
+.revcard { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.revcard .av { position: relative; width: 150px; height: 150px; animation: popIn .6s cubic-bezier(.2,1.6,.4,1) both; }
+.revcard .av i { position: absolute; left: 18%; top: 34%; width: 64%; animation: shadesDrop .5s .35s cubic-bezier(.3,1.6,.5,1) both; }
+.revcard .av i svg { width: 100%; display: block; }
+@keyframes shadesDrop { from { transform: translateY(-160px) rotate(-30deg); opacity: 0; } }
+.revcard.good .hx { color: #b6ff00; text-shadow: 0 0 20px #b6ff00; }
+.revcard.bad .hx { color: #ff6b6b; text-shadow: 0 0 20px #ff4d4d; }
+.revcard .pill { font-size: 24px; padding: 8px 18px; background: #b6ff00; color: #0b0620; box-shadow: 0 0 20px #b6ff00; animation: popIn .5s .5s both; }
+
+/* The crowd: pick a side, then the cheer pad */
+.fanpick { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; width: 100%; }
+.fanbtn { appearance: none; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 18px 8px 14px; border-radius: 26px; border: 4px solid var(--c); background: radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--c) 40%, transparent), #0b0620 80%); color: #fff; box-shadow: 0 7px 0 #0008, 0 0 24px color-mix(in srgb, var(--c) 50%, transparent); animation: fanBob 2s ease-in-out infinite; }
+.fanbtn:nth-child(2) { animation-delay: -1s; }
+.fanbtn i { width: 84px; filter: drop-shadow(0 0 14px var(--c)); }
+.fanbtn i svg { width: 100%; height: auto; display: block; }
+.fanbtn b { font-family: Bungee; font-size: 26px; color: var(--c); text-shadow: 0 0 14px var(--c); }
+.fanbtn:active { transform: scale(.94); }
+.fanbtn.chosen { animation: chosen .5s forwards; }
+@keyframes fanBob { 50% { transform: translateY(-6px) rotate(1deg); } }
+.eyespad.fanpad .ep-title { font-size: clamp(48px, 15vw, 76px); }

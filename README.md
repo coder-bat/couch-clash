@@ -64,12 +64,12 @@ node server.js --bots 14 --demo   # the bots play the whole show while you watch
     <td width="50%" valign="top">
       <img src="docs/game-scribble.jpg" alt="Scribble Showdown on the TV">
       <h3>🖍️ Scribble Showdown</h3>
-      One artist secretly gets a word and draws it on their phone. The drawing appears live on the TV and everyone else races to type the answer. Letter hints flip in as the clock runs down, and faster guesses score more.
+      One artist secretly gets a word and draws it on their phone. The drawing appears live on the TV and everyone else races to type the answer. Letter hints flip in as the clock runs down, and faster guesses score more. Some rounds are shout rounds: guess out loud and the artist taps whoever said it first. The last round is **Fake Artist**: everyone adds one line to the same drawing, but one player never saw the word, and the room has to talk it out and vote on who the fake is.
     </td>
     <td width="50%" valign="top">
       <img src="docs/game-tug.jpg" alt="Tug Wars on the TV">
       <h3>🪢 Tug Wars</h3>
-      Team Volt against Team Blaze, one glowing rope. With four or more players it opens with a live schoolyard draft: the two lowest scorers are captains and pick teams on the TV while everyone else begs from their phone. Then your whole phone becomes one big pull pad, so you can mash it while watching the rope on the TV. It buzzes when your team is slipping. Best of three, and the last pick gets a bonus if their team wins.
+      Team Volt against Team Blaze, one glowing rope. With four or more players it opens with a live schoolyard draft: the two lowest scorers are captains and pick teams on the TV while everyone else begs from their phone. Then your whole phone becomes one big pull pad, so you can mash it while watching the rope on the TV. It buzzes when your team is slipping. Best of three, and the last pick gets a bonus if their team wins. Each team has a secret mole who wins by losing, so after the pull the team argues and votes on who it was. Anyone who joins late becomes the crowd and cheers the rope along.
     </td>
   </tr>
   <tr>
@@ -81,10 +81,12 @@ node server.js --bots 14 --demo   # the bots play the whole show while you watch
     <td width="50%" valign="top">
       <img src="docs/game-boom.jpg" alt="Tick Tick Boom on the TV">
       <h3>💣 Tick Tick Boom</h3>
-      The bomb lands on you with a category, like "a fruit". Type something that fits, then choose who gets it next: a neighbour, anyone in the ring, or straight back at whoever threw it to you for a revenge bonus. Holding it when it blows? You're out. Last one standing wins.
+      The bomb lands on you with a category, like "a fruit". Type something that fits, then choose who gets it next: a neighbour, anyone in the ring, or straight back at whoever threw it to you for a revenge bonus. Say it out loud and a judge from the room rules YES or NO, the crowd can boo a bad call, and a snip cuts someone's fuse short. Holding it when it blows? You're out. Last one standing wins.
     </td>
   </tr>
 </table>
+
+After every game the **room court** asks a question like "Who pulled hardest?" and everyone votes on their phone; the winner gets +50. In the lobby, players can drop their own secret words and categories into the **house jar**, and they turn up in Scribble and Tick Tick Boom.
 
 Scores carry across games. The leader wears the crown, and anyone who beats them in a game steals a bounty off their score. When two players are neck and neck the standings call a grudge match. At the end the TV crowns a **Champion of the Couch**, and the host can tap **Run it back** for another night: everyone but the champ gets a head start, and nights won show as stars.
 

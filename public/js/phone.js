@@ -1558,7 +1558,7 @@ function viewHsSecret(s) {
     build(el) {
       el.classList.add('hsp');
       el.innerHTML = `<div class="hsp-head"><i>${HS_EYE}</i>ONLY YOU CAN SEE THIS<span class="spacer"></span><span class="timer t"></span></div><div class="hsp-big" style="font-size:30px">SET YOUR SECRET ANSWER</div><div class="hsp-sub" style="font-size:15px">The question is on the TV. Be honest!</div>`;
-      panel = hsDialPanel(el, g, { lockLabel: 'LOCK IT IN' });
+      panel = hsDialPanel(el, g, { lockLabel: 'LOCK IT' });
       this.el = el;
     },
     update(s2) { setTimer(this.el?.querySelector('.timer'), left(s2.game?.ends)); },
@@ -1626,7 +1626,7 @@ function viewHsDial(s) {
         this.el.querySelector('.hd').textContent = grill ? `GRILL ${g2.seat.name} OUT LOUD` : `${g2.lockedN}/${g2.of} LOCKED IN`;
         this.el.querySelector('.tt').innerHTML = grill ? `WHAT DID<br>${esc(g2.seat.name)} SAY?` : 'LOCK YOUR GUESS!';
         this.el.querySelector('.hbox').style.display = grill ? '' : 'none';
-        panel.setLive(!grill, grill ? 'TALK FIRST…' : 'LOCK IT');
+        panel.setLive(!grill, grill ? 'TALK FIRST' : 'LOCK IT');
         if (!grill && was === 'grill') { buzz([140]); sound.play('beep'); fx.pop('LOCK IT IN!', fx.w / 2, fx.h * 0.25, '#FFE600', 44, 1); panel.lock.animate([{ transform: 'scale(1.15)' }, { transform: 'none' }], { duration: 300, easing: 'cubic-bezier(.2,1.6,.4,1)' }); }
       }
       if (g2.sub === 'guess') { const t = `${g2.lockedN}/${g2.of} LOCKED IN`; const hd = this.el.querySelector('.hd'); if (hd.textContent !== t) hd.textContent = t; }

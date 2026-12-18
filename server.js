@@ -439,6 +439,9 @@ class Room {
       if (top) best[key] = top;
     };
     pickBest('survived', st.best.survived); pickBest('fastest', st.best.fastest, true); pickBest('pull', st.best.pull); pickBest('race', st.best.race, true); pickBest('streak', st.streaks());
+    // Quick Draw reaction times start on the phones: only whole, human-possible milliseconds count.
+    const draws = {}; for (const [id, v] of Object.entries(st.best.quickdraw || {})) { const ms = Math.round(+v); if (Number.isFinite(ms) && ms >= 80 && ms <= 1500) draws[id] = ms; }
+    pickBest('draw', draws, true);
     const rivals = {};
     for (const [k, r] of Object.entries(st.rivals)) { const [a, b] = k.split('|').map(human); if (a && b) rivals[a.name + '|' + b.name] = r; }
     const c = champ && !champ.bot ? champ : null;

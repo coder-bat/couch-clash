@@ -44,7 +44,7 @@ export function select(ctx) {
     const v = s.data.vote; if (!v || single) return;
     v.opts.forEach((o, i) => {
       const box = cards[i]?.querySelector('.afaces'); if (!box) return;
-      const want = v.by[i] || [];
+      const want = (v.by[i] || []).filter((id) => ctx.P(id)?.on); // a voter who drops out leaves the card (the server doesn't count them either)
       for (const f of [...box.children]) if (!want.includes(f.dataset.id) && !f.classList.contains('gone')) { f.classList.add('gone'); setTimeout(() => f.remove(), 300); }
       for (const id of want) if (!box.querySelector(`[data-id="${CSS.escape(id)}"]:not(.gone)`)) { const p = ctx.P(id); if (!p) continue; box.appendChild(h(`<i class="aface" data-id="${esc(id)}" style="--c:${ctx.col(p)}">${ctx.av(p)}</i>`)); }
       const cnt = cards[i].querySelector('.acnt'), n = String(want.length);

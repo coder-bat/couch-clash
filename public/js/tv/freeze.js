@@ -125,7 +125,7 @@ export default function freeze(ctx) {
       x.save(); x.globalCompositeOperation = 'lighter';
       for (let i = 0; i < 6; i++) {
         const ox = 160 + i * 320, a = Math.sin(t * (0.6 + i * 0.13) + i) * 0.55, len = 1200, w = 0.09;
-        const col = DISCO[(i + Math.floor(b / 4)) % DISCO.length];
+        const col = DISCO[(((i + Math.floor(b / 4)) % DISCO.length) + DISCO.length) % DISCO.length]; // b runs negative for a beat before the music starts
         const gr = x.createLinearGradient(ox, 0, ox + Math.sin(a) * len, Math.cos(a) * len);
         gr.addColorStop(0, col + '55'); gr.addColorStop(1, col + '00');
         x.fillStyle = gr; x.beginPath(); x.moveTo(ox, -10);
@@ -146,7 +146,7 @@ export default function freeze(ctx) {
         if (music && lightsOff <= 0) {
           const beat = Math.floor(b), pat = (beat >> 2) % 3;
           const on = pat === 0 ? (r + c + beat) % 2 === 0 : pat === 1 ? (Math.abs(c - 4.5) + r + beat) % 3 < 1 : ((c * 7 + r * 3 + beat * 5) % 5) < 2;
-          if (on) { col = DISCO[(c + r * 3 + beat) % DISCO.length]; glow = 0.35 + pulse * 0.55; }
+          if (on) { col = DISCO[(((c + r * 3 + beat) % DISCO.length) + DISCO.length) % DISCO.length]; glow = 0.35 + pulse * 0.55; }
         } else if (!music) { col = '#0a1a3a'; glow = 0.25; }
         x.globalAlpha = glow ? glow : 1;
         x.fillStyle = col;
@@ -520,7 +520,9 @@ export default function freeze(ctx) {
         startMusic(m.bpm, m.beat0, true);
         ctx.sound.play('win'); ctx.fx.confetti(220);
         const names = doneIds.map((id) => esc(ctx.P(id)?.name || '')).filter(Boolean);
-        ctx.banner(`${doneIds.length > 1 ? 'LAST ONES STANDING' : 'LAST ONE STANDING'}<small>${names.join(' · ')}</small>`, '#FFE600', { size: doneIds.length > 1 ? 104 : 120, top: 200, stay: true });
+        // sits in the strip of floor between the DJ desk and the back row, so the booth and the winners stay in view
+        // (with three rows on the floor the back row stands right under it, so the names stay on the critters)
+        ctx.banner(`${doneIds.length > 1 ? 'LAST ONES STANDING' : 'LAST ONE STANDING'}${spots.length > 11 ? '' : `<small>${names.join(' · ')}</small>`}`, '#FFE600', { size: 78, top: 436, stay: true })?.classList.add('fzdone');
       }
     },
     // own clock: the shell caps dt at 50ms, which would stretch every zap and flash on a slow TV

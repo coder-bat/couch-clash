@@ -16,6 +16,9 @@ const KIND = {
   revenge: ['#FF2E88', 'REVENGE!'], chain: ['#FF4D4D', 'BOMB CHAIN'], snipKill: ['#FF66F5', 'SNIPPED!'], moleFree: ['#B6FF00', 'THE MOLE GOT AWAY'],
   moleCaught: ['#FF8A00', 'MOLE CAUGHT'], fakeFree: ['#FF2E88', 'THE FAKE GOT AWAY'], fakeGuess: ['#FFE600', 'CAUGHT, BUT…'], fakeBust: ['#00FFA3', 'FAKE ARTIST BUSTED'],
   verdict: ['#FFB000', 'THE COURT RULES'], bounty: ['#FFD400', 'CROWN HEIST'], judgeNo: ['#A259FF', 'OVERRULED!'], win: ['#B6FF00', 'GAME WINNER'],
+  qdFast: ['#FFE600', 'LIGHTNING HANDS'], qdWhisker: ['#FFB000', 'BY A WHISKER!'], qdMisfire: ['#FF4D4D', 'MISFIRE!'], qdUpset: ['#FF2E88', 'THE KING IS DEAD'], qdLegend: ['#FFB000', 'RODE OFF INTO THE SUNSET'],
+  fzTempt: ['#FF66F5', 'SABOTAGE!'], fzFooled: ['#7FF3FF', 'FOOLED!'], fzLast: ['#7FF3FF', 'LAST ONE DANCING'],
+  hsBull: ['#FF5FA8', 'DEAD ON!'], hsMystery: ['#A259FF', 'TOTAL MYSTERY'], hsKnown: ['#FFB000', 'OPEN BOOK'],
 };
 const BW = 880, BH = 660; // drawing board, 4:3 like the phone pad
 

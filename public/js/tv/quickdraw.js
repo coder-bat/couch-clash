@@ -348,7 +348,7 @@ export default function quickdraw(ctx) {
     // a paw on the grip
     x.save(); x.translate(gx + Math.cos(gunA) * 14 - Math.sin(gunA) * 24, gy + Math.sin(gunA) * 14 + Math.cos(gunA) * 24); x.fillStyle = COLORS[p.color % 16]; x.strokeStyle = INK; x.lineWidth = 5; x.beginPath(); x.arc(0, 0, 20, 0, Math.PI * 2); x.fill(); x.stroke(); x.restore();
     x.save(); x.translate(0, -SZ * 0.74); drawHat(x, SZ * 0.82, COLORS[p.color % 16], hatTilt); x.restore();
-    if (st.king === id && ps.p !== 'hit' && ps.p !== 'mis') { x.save(); x.translate(0, -SZ * 1.06); x.rotate(-0.1); x.font = '30px Bungee'; x.textAlign = 'center'; x.fillStyle = '#FFE600'; x.shadowColor = '#FFE600'; x.shadowBlur = 14; x.fillText('KING', 0, 0); x.restore(); }
+    if (st.king === id && ps.p !== 'hit' && ps.p !== 'mis') { x.save(); x.translate(0, -SZ * 1.06); x.rotate(-0.1); x.font = '30px Bungee'; x.textAlign = 'center'; x.fillStyle = '#FFE600'; x.shadowColor = '#FFE600'; x.shadowBlur = 14; { const m = x.getTransform(); if (m.a * m.d - m.b * m.c < 0) x.scale(-1, 1); } x.fillText('KING', 0, 0); x.restore(); } // un-mirror on the right-hand side
     x.restore(); x.globalAlpha = 1;
     // dizzy stars over a fallen duelist
     if (ps.p === 'hit' || (ps.p === 'mis' && k > 0.8)) {

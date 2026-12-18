@@ -162,9 +162,12 @@
 .hsd-row { display: flex; align-items: center; gap: 12px; }
 .hsd-nudge { width: 62px; height: 62px; flex: none; border-radius: 50%; border: 0; font-family: Bungee; font-size: 34px; line-height: 1; color: #140a2e; background: var(--dc, #ff5fa8); box-shadow: 0 5px 0 #0008, 0 0 18px var(--dc); }
 .hsd-nudge:active { transform: translateY(4px); box-shadow: 0 1px 0 #0008; }
-.hsp-lock { display: flex; align-items: center; justify-content: center; gap: 12px; font-size: 28px; padding: 20px; --bc: #FFE600; }
+.hsp-lock { display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 28px; padding: 20px 12px; min-width: 0; --bc: #FFE600; }
 .hsp-lock i { width: 30px; flex: none; display: block; }
-.hsp-lock span { font-size: 26px; line-height: 1.05; }
+.hsp-lock span { font-size: 26px; line-height: 1.05; white-space: nowrap; }
+/* "TALK FIRST" is longer than "LOCK IT": a notch smaller so it stays on one line on a narrow phone */
+.hsp-lock[disabled] span { font-size: clamp(17px, 5.4vw, 24px); }
+.hsp-lock[disabled] i { width: 24px; }
 .hsp-lock[disabled] { filter: none; background: #2a1a52; color: #b9a8ff; box-shadow: none; }
 
 /* reaction buttons (hot seat) and heckles (everyone else) */

@@ -6,6 +6,8 @@
 .fz .top .r b { color: #7ff3ff; text-shadow: 0 0 12px #7ff3ff; }
 .banner.fzban { color: #e8fbff !important; letter-spacing: .04em; text-shadow: 0 0 20px #7ff3ff, 0 0 70px #7ff3ff, 8px 8px 0 #2a6cff !important; animation: fzSlam 1.5s cubic-bezier(.2,1.5,.4,1) both; }
 @keyframes fzSlam { 0% { transform: scale(3) rotate(-6deg); opacity: 0; filter: blur(10px); } 14% { transform: scale(.92) rotate(-3deg); opacity: 1; filter: blur(0); } 22% { transform: scale(1.02) rotate(-3deg); } 30% { transform: scale(1) rotate(-3deg) translateX(-6px); } 34% { transform: scale(1) rotate(-3deg) translateX(6px); } 38% { transform: scale(1) rotate(-3deg); } 80% { opacity: 1; } 100% { opacity: 0; transform: scale(1.06) rotate(-3deg); } }
+.banner.fzdone { letter-spacing: .03em; padding: 14px 0 20px; text-shadow: 0 0 16px #ffe600, 0 0 50px #ff8a00, 5px 6px 0 #0b0620 !important; background: radial-gradient(ellipse 46% 60% at 50% 50%, #07031ae0 40%, #07031a00 100%); }
+.banner.fzdone small { font-size: 34px; margin-top: 6px; letter-spacing: .08em; text-shadow: 0 0 12px #ffe600, 3px 3px 0 #0b0620; }
 .banner.fzwink { animation: fzWink 1.5s cubic-bezier(.2,1.6,.4,1) both; font-style: italic; }
 @keyframes fzWink { 0% { transform: scale(.2) rotate(12deg); opacity: 0; } 20% { transform: scale(1.1) rotate(-4deg); opacity: 1; } 30% { transform: scale(1) rotate(3deg); } 80% { opacity: 1; } 100% { transform: scale(1.1) rotate(0); opacity: 0; } }
 

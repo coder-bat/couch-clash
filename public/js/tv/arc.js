@@ -205,10 +205,11 @@ export function overlay(ctx) {
     else root.innerHTML = '';
   }
   function showSurge(m) {
+    if (surge && surge._ends === m.ends) return; // the event and the state both announce the same surge
     const st = ctx.S?.game || {}, tm = (st.teams || [])[m.team] || { name: m.team ? 'BLAZE' : 'VOLT', color: m.team ? '#FF2E88' : '#00E5FF' };
     clearSurge();
     surge = h(`<div class="asurge s${m.team}" style="--tc:${tm.color}"><svg viewBox="0 0 60 100"><path d="M38 2 L8 56 L28 56 L18 98 L54 38 L32 38 L44 2 Z" fill="#FFE600" stroke="#140a2e" stroke-width="5" stroke-linejoin="round"/></svg><div><small>POWER SURGE</small><b>${esc(tm.name)} x${m.x || 3}</b><i class="bar"><u></u></i></div></div>`);
-    root.appendChild(surge);
+    surge._ends = m.ends; root.appendChild(surge);
     const dur = Math.max(300, (m.ends || 0) - ctx.now());
     surge.querySelector('.bar u').animate([{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)' }], { duration: dur, fill: 'forwards' });
     ctx.sound.play('power'); ctx.sound.play('buzz'); ctx.fx.shake(10, 0.3);
@@ -217,7 +218,13 @@ export function overlay(ctx) {
   }
   function clearSurge() { if (!surge) return; clearTimeout(surge._t); const s2 = surge; surge = null; s2.classList.add('out'); setTimeout(() => s2.remove(), 400); }
   return {
-    update(s) { try { build(s); } catch (e) { console.error(e); } if (s.phase !== 'play') clearSurge(); },
+    update(s) {
+      try { build(s); } catch (e) { console.error(e); }
+      // The state carries the surge too, so a TV that reloads (or misses the event) still shows it.
+      const sg = s.phase === 'play' && s.game && s.game.surge;
+      if (sg && sg.ends - ctx.now() > 300) showSurge({ team: sg.team, ends: sg.ends, x: s.game.surgeX || 3 });
+      else if (surge) clearSurge();
+    },
     onEv(m) { if (m.k === 'surge') showSurge(m); else if (m.k === 'surgeEnd' || m.k === 'round') clearSurge(); },
   };
 }

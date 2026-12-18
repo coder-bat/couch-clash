@@ -66,7 +66,7 @@ const MUSIC = { lobby: 'lobby', select: 'select', intro: null, results: 'score',
 let scene = null, sceneKey = null, booted = false, switching = false, pending = false;
 const keyOf = (s) => (s.phase === 'play' ? 'play:' + s.gameId : s.phase);
 
-const arcHud = arc.overlay(ctx); // act / remix chips, the standings strip and Tug's power surges, over every scene
+const arcHud = ctx.arcHud = arc.overlay(ctx); // act / remix chips, the standings strip and Tug's power surges, over every scene
 const net = connect(onMsg, (st) => $('#conn').classList.toggle('on', st !== 'open'));
 net.hello = () => ({ t: 'hello', role: 'tv' });
 

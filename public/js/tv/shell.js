@@ -275,7 +275,7 @@ export function scoreboard(ctx) {
       }
       const s = ctx.S; if (s && s.phase === 'scoreboard') {
         const sec = secsLeft(ctx, s);
-        if (sec !== last) { last = sec; const host = s.players.find((p) => p.host && p.on); const more = s.arc && s.arc.len ? s.arc.log.length < s.arc.len : (s.played || []).length < ORDER.length; el.querySelector('.foot-hint').textContent = sec ? `${more ? 'Next pick' : 'The final'} in ${sec}` : `Waiting for ${host ? host.name : 'the host'} to tap NEXT`; }
+        if (sec !== last) { last = sec; const host = s.players.find((p) => p.host && p.on); const more = s.arc && s.arc.len ? s.arc.log.length < s.arc.len : (s.played || []).length < ORDER.length; el.querySelector('.foot-hint').textContent = sec ? `${more ? (s.arc && s.arc.len ? 'Next vote' : 'Next pick') : 'The final'} in ${sec}` : `Waiting for ${host ? host.name : 'the host'} to tap NEXT`; }
       }
     },
   };

@@ -5,7 +5,7 @@
 .astrip { display: flex; gap: 16px; align-items: flex-end; padding: 10px 22px 12px; border-radius: 26px; background: rgba(10,4,30,.78); border: 2px solid #ffffff1c; box-shadow: 0 10px 40px #0008; }
 .aseg { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 0 6px; position: relative; }
 .aseg + .aseg::before { content: ''; position: absolute; left: -11px; top: 24px; bottom: 6px; width: 3px; border-radius: 2px; background: #ffffff1e; }
-.aseg label { font-family: Bungee; font-size: 17px; letter-spacing: .1em; color: var(--a1); text-shadow: 0 0 10px var(--a1); opacity: .55; display: flex; gap: 8px; align-items: center; white-space: nowrap; }
+.aseg label { font-family: Bungee; font-size: 17px; letter-spacing: .1em; color: var(--a1); text-shadow: 0 0 10px var(--a1); opacity: .8; display: flex; gap: 8px; align-items: center; white-space: nowrap; }
 .aseg label b { font-size: 14px; color: #0b0620; background: var(--a2); padding: 0 7px; border-radius: 8px; text-shadow: none; }
 .aseg.on label { opacity: 1; animation: pulse 1.4s ease-in-out infinite; }
 .aslots { display: flex; gap: 10px; }

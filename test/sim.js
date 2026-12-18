@@ -4,7 +4,7 @@
 // Usage: node test/sim.js [port] [players]
 const { spawn } = require('child_process');
 const path = require('path');
-const { BotBrain } = require('../lib/bots');
+const { BotBrain, DEFAULT_ORDER } = require('../lib/bots');
 const PORT = +(process.argv[2] || 8123);
 const N = +(process.argv[3] || 14);
 if (typeof WebSocket === 'undefined') { console.error('Needs Node 22+ (global WebSocket)'); process.exit(1); }

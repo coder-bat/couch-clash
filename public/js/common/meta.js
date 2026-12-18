@@ -8,8 +8,10 @@ export const GAMES = {
     how: [['swipe', 'Tap to run. Swipe up (or hit JUMP) to clear hurdles and grab bones'], ['eye', 'Squirrel on the TV? Freeze! Tap and your dog runs after it'], ['flag', 'Three bones give you the zoomies. Two races, then the podium']] },
   boom: { name: 'TICK TICK BOOM', lines: ['TICK TICK', 'BOOM'], c1: '#FF4D4D', c2: '#FFB000', music: 'boom', tag: 'Name a thing to pass the bomb. Don’t be holding it.',
     how: [['bomb', 'Get the bomb? Shout out a thing that fits the category'], ['eye', 'A judge says YES and you throw it on (or type it)'], ['boom', 'Holding it when it blows? You’re out, so snip their fuses']] },
+  quickdraw: { name: 'QUICK DRAW', lines: ['QUICK', 'DRAW'], c1: '#FFB000', c2: '#FF2E88', music: 'quickdraw', tag: 'Two critters. One sunset. Don’t blink.',
+    how: [['holster', 'Your duel? Phone down by your side, thumb on the screen. That’s your holster'], ['draw', 'The TV yells DRAW: lift and slam the screen. Too early is a misfire'], ['chips', 'Not dueling? Bet chips on who wins, then scream for them']] },
 };
-export const ORDER = ['scribble', 'tug', 'zoomies', 'boom'];
+export const ORDER = ['scribble', 'tug', 'zoomies', 'boom', 'quickdraw'];
 
 const S = (c, inner) => `<svg viewBox="0 0 100 100" fill="none" stroke="${c}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" style="filter:drop-shadow(0 0 6px ${c})">${inner}</svg>`;
 export const ICON = {
@@ -23,6 +25,10 @@ export const ICON = {
   flag: (c) => S(c, `<path d="M26 90 L26 12"/><path d="M26 14 L80 14 L80 52 L26 52"/><path d="M26 14 h13.5 v9.5 h-13.5z M53 14 h13.5 v9.5 h-13.5z M39.5 23.5 h13.5 v9.5 h-13.5z M66.5 23.5 h13.5 v9.5 h-13.5z M26 33 h13.5 v9.5 h-13.5z M53 33 h13.5 v9.5 h-13.5z M39.5 42.5 h13.5 v9.5 h-13.5z M66.5 42.5 h13.5 v9.5 h-13.5z" fill="${c}" stroke-width="0"/>`),
   bomb: (c) => S(c, `<circle cx="44" cy="58" r="28"/><path d="M60 34 L68 26"/><path d="M68 26 Q76 14 86 18" stroke="#FFB000"/><circle cx="88" cy="16" r="4" fill="#FFE600" stroke="#FFE600"><animate attributeName="r" values="2;6;2" dur=".5s" repeatCount="indefinite"/></circle><path d="M32 46 Q36 40 42 40" stroke="#fff"/>`),
   boom: (c) => S(c, `<path d="M50 8 L58 34 L84 20 L68 44 L94 54 L66 62 L76 90 L52 72 L34 94 L36 66 L8 64 L30 48 L14 24 L40 34 Z"/><circle cx="50" cy="52" r="8" fill="${c}"/>`),
+  // Quick Draw: a phone held low with a thumb on it, a toy gun popping its BANG flag, a stack of bet chips.
+  holster: (c) => S(c, `<rect x="30" y="14" width="40" height="72" rx="9"/><path d="M42 22 L58 22" opacity=".6"/><circle cx="50" cy="58" r="11" stroke="#B6FF00"><animate attributeName="r" values="9;14;9" dur="1.2s" repeatCount="indefinite"/></circle><path d="M76 62 Q86 56 88 44 Q90 34 82 34 Q76 34 76 44 L76 52" stroke="#fff"/><path d="M14 92 L86 92" stroke-dasharray="3 7" opacity=".6"/>`),
+  draw: (c) => S(c, `<path d="M12 40 L58 40 L58 54 L36 54 L30 74 L16 74 L20 54 L12 54 Z"/><path d="M58 44 L66 44" /><path d="M66 46 L74 30" stroke="#fff"/><rect x="70" y="10" width="26" height="22" rx="3" stroke="#FF4D4D"/><path d="M76 16 L76 26 M82 16 L82 26 M88 16 L88 26" stroke="#FF4D4D" stroke-width="3"/><path d="M36 54 Q40 62 46 60" opacity=".6"/><path d="M4 34 L10 38 M6 46 L12 46" stroke="#FFE600"/>`),
+  chips: (c) => S(c, `<ellipse cx="44" cy="72" rx="28" ry="9"/><path d="M16 72 L16 62 M72 72 L72 62"/><ellipse cx="44" cy="62" rx="28" ry="9" stroke="#FF2E88"/><path d="M16 62 L16 52 M72 62 L72 52" stroke="#FF2E88"/><ellipse cx="44" cy="52" rx="28" ry="9" stroke="#00E5FF"/><ellipse cx="44" cy="52" rx="12" ry="4" stroke="#00E5FF" stroke-dasharray="3 5"/><circle cx="80" cy="26" r="12" stroke="#FFE600"><animate attributeName="cy" values="30;20;30" dur="1s" repeatCount="indefinite"/></circle><path d="M80 20 L80 32" stroke="#FFE600" stroke-width="3"><animate attributeName="d" values="M80 24 L80 36;M80 14 L80 26;M80 24 L80 36" dur="1s" repeatCount="indefinite"/></path>`),
   crown: (c = '#FFE600') => `<svg viewBox="0 0 100 70"><path d="M8 60 L14 18 L34 40 L50 6 L66 40 L86 18 L92 60 Z" fill="${c}" stroke="#140a2e" stroke-width="5" stroke-linejoin="round"/><circle cx="50" cy="44" r="7" fill="#FF2E88" stroke="#140a2e" stroke-width="3"/></svg>`,
 };
 

@@ -46,6 +46,7 @@ function onMsg(m) {
 const meCol = () => (S ? COLORS[S.me.color % 16] : COLORS[prof.avatar % 16]);
 // Events that should land no matter which screen is up (the screen may already have moved on).
 function globalEv(m) {
+  if (betEv(m)) return;
   if (m.k === 'cue') cue(m.c, flash);
   else if (m.k === 'passed') {
     flash('#b6ff00', 420); fx.pop((m.answer || 'NAILED IT').toUpperCase(), fx.w / 2, fx.h * 0.2, '#B6FF00', 40);
@@ -138,12 +139,14 @@ function keyOf(s) {
     if (!s.inGame || !s.game) {
       // Not in this game's roster: Tug Wars gives the gallery a side to cheer for.
       if (s.gameId === 'tug' && s.gallery) { const gl = s.gallery; return ['moleVote', 'moleReveal'].includes(gl.sub) ? 'tugfan:mole' : `tugfan:${gl.fan}`; }
+      if (s.gameId === 'quickdraw' && s.gallery) return qdKey(s.gallery);
       return 'spectate';
     }
     const g = s.game;
     if (s.gameId === 'scribble') return `scribble:${g.round}:${g.sub}:${g.role}:${g.got ? 1 : 0}${g.vk ? ':' + g.vk : ''}`;
     if (s.gameId === 'tug') return `tug:${g.round}:${g.sub}${g.draft ? `:${g.draft.role}:${g.draft.myTurn ? 1 : 0}:${g.team}` : ''}`;
     if (s.gameId === 'zoomies') return `zoomies:${g.race}:${g.sub}`;
+    if (s.gameId === 'quickdraw') return qdKey(g);
     if (s.gameId === 'boom') return `boom:${g.round}:${g.sub}:${g.alive ? 1 : 0}:${g.holding ? 'h' + g.holding.label + g.holding.swapped + (g.holding.aim ? 'aim' : '') : ''}:${g.judge && !g.holding ? 'j' + g.judge.bomb + ':' + g.judge.win : ''}`;
   }
   if (s.phase === 'court') { const c = s.data.court || {}; return `court:${c.step}:${c.voted ? 1 : 0}:${s.isHost ? 'h' : ''}:${c.q}`; }
@@ -167,6 +170,7 @@ function render() {
   }
   cur?.update?.(S);
   arcLive(S);
+  betLayer(S);
 }
 function addMenu() {
   const m = document.createElement('div'); m.className = 'menu';
@@ -185,6 +189,7 @@ function pickView(s) {
   if (k === 'join') return viewJoin();
   if (k === 'spectate') return viewSpectate();
   if (k.startsWith('tugfan:')) return viewTugFan(s);
+  if (k.startsWith('quickdraw:')) return viewQuickdraw(s);
   if (s.phase === 'lobby') return viewLobby();
   if (s.phase === 'select') return s.data && s.data.vote ? viewVote() : viewSelect();
   if (s.phase === 'intro') return viewIntro();
@@ -193,7 +198,7 @@ function pickView(s) {
   if (s.phase === 'scoreboard') return viewBoard();
   if (s.phase === 'reel') return viewReel();
   if (s.phase === 'final') return viewFinal();
-  if (s.phase === 'play') return ({ scribble: viewScribble, tug: viewTug, zoomies: viewZoomies, boom: viewBoom })[s.gameId](s);
+  if (s.phase === 'play') return ({ scribble: viewScribble, tug: viewTug, zoomies: viewZoomies, boom: viewBoom, quickdraw: viewQuickdraw })[s.gameId](s);
   return viewInfo('…', '');
 }
 // Late joiners are not stuck staring at a wait screen: they cheer the TV like everyone else.
@@ -1577,6 +1582,218 @@ function viewCourt(s) {
     },
     exit() { clearTimeout(this.tm); this.el = null; },
   };
+}
+
+// ------------------------------------------------------------ QUICK DRAW
+// Your duel: the whole phone is a holster. Thumb down = holstered. On DRAW (on the TV, never here):
+// lift and slam. Lifting early is a flinch, and a flinch is a misfire. The phone gives nothing away
+// about timing; it only says what your thumb is doing and, after the shot, how it went.
+const QD_GUN = (c = '#FFE600') => `<svg viewBox="0 0 200 120"><path d="M30 60 L120 60" stroke="#140a2e" stroke-width="0"/><rect x="20" y="30" width="110" height="40" rx="14" fill="${c}" stroke="#140a2e" stroke-width="7"/><rect x="124" y="37" width="40" height="26" rx="6" fill="#FF8A00" stroke="#140a2e" stroke-width="7"/><path d="M32 64 L66 64 L56 112 L24 112 Z" fill="#FF2E88" stroke="#140a2e" stroke-width="7" stroke-linejoin="round"/><path d="M70 70 A14 14 0 0 0 98 70" fill="none" stroke="#140a2e" stroke-width="7"/><rect x="34" y="38" width="56" height="7" rx="3" fill="#fff9"/></svg>`;
+const QD_HOLSTER = '<svg viewBox="0 0 120 170"><path d="M14 20 Q60 4 106 20 L96 150 Q60 172 24 150 Z" fill="#9a5230" stroke="#140a2e" stroke-width="8" stroke-linejoin="round"/><path d="M26 40 Q60 28 94 40" fill="none" stroke="#e8a070" stroke-width="6" stroke-dasharray="8 8" stroke-linecap="round"/><circle cx="60" cy="96" r="18" fill="#FFE600" stroke="#140a2e" stroke-width="6"/><path d="M60 84 L64 93 L73 94 L66 100 L68 109 L60 104 L52 109 L54 100 L47 94 L56 93 Z" fill="#FF8A00"/></svg>';
+function qdKey(g) {
+  if (g.role === 'duel') return `quickdraw:${g.n}:duel:${g.sub === 'replay' ? 'after' : 'live'}`;
+  return `quickdraw:${g.n}:${g.role}:${g.late ? 'late' : ''}`;
+}
+function viewQuickdraw(s) {
+  const g = s.game || s.gallery;
+  if (g.role === 'duel') return g.sub === 'replay' ? viewQdAfter(g) : viewQdDuel(g);
+  return viewQdWatch(g);
+}
+function viewQdDuel(g0) {
+  const col = meCol();
+  let el, pad, ptrs = new Set(), state = 'idle', over = false, motion = null;
+  const T = (t, sub) => { el.querySelector('.qdt').textContent = t; if (sub != null) el.querySelector('.qds').textContent = sub; };
+  const paint = () => {
+    pad.className = 'qdpad ' + state;
+    if (over) return;
+    if (state === 'idle') T('THUMB HERE', 'Hold it down. That’s your holster.');
+    else if (state === 'hol') T('HOLSTERED', 'Phone by your side. Eyes on the TV.');
+    else if (state === 'lifted') T('SLAM IT!', motion?.ok ? 'Tap the screen, or whip the phone up' : 'Tap anywhere');
+    else if (state === 'fired') T('BANG!', '');
+  };
+  const down = (e) => {
+    e.preventDefault();
+    if (!unlocked) { unlocked = true; sound.unlock(); }
+    if (motion && !motion.asked) motion.ask();
+    const fresh = ptrs.size === 0; ptrs.add(e.pointerId);
+    if (!fresh || over) return; // a second finger while holding does nothing
+    input({ k: 'down' });
+    const live = ['draw', 'shot'].includes(S?.game?.sub);
+    if (state === 'lifted' || (state === 'idle' && live)) { state = 'fired'; buzz(70); sound.play('bang'); flash('#FFE600', 300); shake(root, 12, 300); fx.burst(e.clientX, e.clientY, { n: 30, colors: ['#FFE600', '#FF8A00', '#fff'], speed: 700 }); fx.pop('BANG!', fx.w / 2, fx.h * 0.3, '#FFE600', 70, 0.9); }
+    else if (state === 'idle') { state = 'hol'; buzz(25); sound.play('click'); fx.ring(e.clientX, e.clientY, '#B6FF00', 120, 0.45, 8); }
+    paint();
+  };
+  const up = (e) => {
+    if (!ptrs.has(e.pointerId)) return;
+    ptrs.delete(e.pointerId);
+    if (ptrs.size || over) return;
+    const cancel = e.type === 'pointercancel';
+    input({ k: 'up', c: cancel ? 1 : 0 });
+    if (state === 'hol') { const live = ['standoff', 'draw', 'shot'].includes(S?.game?.sub); state = live && !cancel ? 'lifted' : 'idle'; }
+    paint();
+  };
+  const vis = () => { if (document.hidden && ptrs.size) { ptrs.clear(); input({ k: 'up', c: 1 }); if (state === 'hol') state = 'idle'; paint(); } };
+  return {
+    cls: 'qdscr',
+    build(root2) {
+      el = root2; el.classList.add('full');
+      document.body.style.setProperty('--me2', col + '55');
+      el.innerHTML = `<div class="qdpad idle" style="--pc:${col}">
+        <div class="qdhint"><span class="pill">${g0.final ? 'FINAL SHOWDOWN' : `DUEL ${g0.n}`}</span><span class="vsl">VS <b style="color:${COLORS[g0.opp.color % 16]}">${esc(g0.opp.name)}</b>${g0.oppKing ? ' · THE KING' : g0.king ? ' · DEFEND THE HILL' : ''}</span></div>
+        <div class="qdholster"><i class="hol">${QD_HOLSTER}</i><i class="gun">${QD_GUN()}</i><i class="thumb"></i></div>
+        <div class="qdt"></div><div class="qds"></div>
+        <div class="qdrule">Lift before DRAW = misfire</div>
+        <div class="qdres"></div></div>`;
+      pad = el.querySelector('.qdpad');
+      pad.addEventListener('pointerdown', down, { passive: false });
+      addEventListener('pointerup', up); addEventListener('pointercancel', up);
+      document.addEventListener('visibilitychange', vis);
+      pad.addEventListener('contextmenu', (e) => e.preventDefault());
+      motion = qdMotion(() => { if (state === 'lifted' && !over) { input({ k: 'raise' }); state = 'fired'; buzz(70); sound.play('bang'); flash('#FFE600', 300); fx.pop('BANG!', fx.w / 2, fx.h * 0.3, '#FFE600', 70, 0.9); paint(); } });
+      buzz([60, 60, 60]);
+      // fresh screen (or a reconnect) with no thumb down: make sure the server agrees we're not holstered
+      if (g0.hol && !g0.result) input({ k: 'up', c: 1 });
+      paint();
+      this.update(S);
+    },
+    update(s2) {
+      const g = s2?.game; if (!g || g.role !== 'duel' || !pad) return;
+      if (g.result && !over) this.result(g.result);
+      if (g.sub === 'holster' && state === 'idle' && !this.nag) { this.nag = true; buzz([100, 60, 100]); fx.pop('THUMB DOWN!', fx.w / 2, fx.h * 0.25, '#FFB000', 40); }
+    },
+    event(m) { if (m.t === 'ev' && m.k === 'qdres' && !over) this.result({ won: m.won, how: m.how, ms: m.ms, opp: m.opp, pts: m.pts }); },
+    result(r) {
+      over = true;
+      const box = el.querySelector('.qdres');
+      let head, line, cls;
+      if (r.how === 'tie') { head = 'NOBODY DREW'; line = 'The king keeps the hill. Wake up!'; cls = 'meh'; }
+      else if (r.how === 'void') { head = 'CALLED OFF'; line = ''; cls = 'meh'; }
+      else if (r.won) { head = r.how === 'misfire' ? 'THEY FLINCHED!' : r.how === 'walkover' ? 'WALKOVER' : 'YOU WIN!'; line = r.ms != null ? `${r.ms} MS · +${r.pts}` : `+${r.pts}`; cls = 'good'; }
+      else if (r.how === 'misfire') { head = 'MISFIRE!'; line = 'You lifted before DRAW'; cls = 'bad'; }
+      else { head = 'TOO SLOW'; line = r.ms != null ? `${r.ms} MS vs ${r.opp} MS` : `They drew in ${r.opp} MS`; cls = 'bad'; }
+      box.innerHTML = `<b>${head}</b><span>${line}</span>`; box.className = 'qdres on ' + cls;
+      pad.classList.add('over');
+      T('', '');
+      if (cls === 'good') { flash('#b6ff00', 500); fx.confetti(110, [col, '#FFE600', '#fff', '#B6FF00']); sound.play('fanfare'); buzz([50, 40, 50, 40, 160]); }
+      else if (cls === 'bad') { flash('#ff4d4d', 500); shake(root, 16, 500); sound.play(r.how === 'misfire' ? 'boing' : 'nope'); buzz(300); }
+      else { sound.play('nope'); }
+      rankIn(box.querySelector('b'));
+    },
+    exit() { removeEventListener('pointerup', up); removeEventListener('pointercancel', up); document.removeEventListener('visibilitychange', vis); motion?.stop(); },
+  };
+}
+// The extra: on a secure page (https) with a motion sensor that really reports, whipping the phone up
+// after lifting your thumb also counts as the draw. On a plain-http LAN page this never switches on.
+function qdMotion(onRaise) {
+  if (!window.isSecureContext || typeof DeviceMotionEvent === 'undefined') return { ok: false, asked: true, ask() {}, stop() {} };
+  const m = { ok: false, asked: false, last: 0 };
+  const h = (e) => {
+    const a = e.accelerationIncludingGravity, r = e.rotationRate;
+    if (!a || a.x == null) return;
+    m.ok = true;
+    const now = performance.now();
+    const spin = r && r.beta != null ? Math.abs(r.beta) + Math.abs(r.gamma || 0) : 0;
+    const jerk = Math.hypot(a.x, a.y, a.z) - 9.8;
+    if ((spin > 260 || jerk > 9) && now - m.last > 600) { m.last = now; onRaise(); }
+  };
+  m.ask = () => {
+    m.asked = true;
+    try { if (typeof DeviceMotionEvent.requestPermission === 'function') DeviceMotionEvent.requestPermission().then((v) => { if (v === 'granted') addEventListener('devicemotion', h); }).catch(() => {}); else addEventListener('devicemotion', h); } catch {}
+  };
+  m.stop = () => removeEventListener('devicemotion', h);
+  if (typeof DeviceMotionEvent.requestPermission !== 'function') m.ask();
+  return m;
+}
+function viewQdAfter(g) {
+  const r = g.result || {};
+  return {
+    build(el) {
+      el.classList.add('center');
+      const good = r.won, how = r.how;
+      const head = how === 'tie' ? 'NOBODY DREW' : how === 'void' ? 'CALLED OFF' : good ? (how === 'misfire' ? 'THEY FLINCHED' : 'YOU WIN') : how === 'misfire' ? 'MISFIRE' : 'TOO SLOW';
+      el.innerHTML = `<div class="qdafter ${good ? 'good' : how === 'tie' ? '' : 'bad'}"><i class="gun">${QD_GUN(good ? '#FFE600' : '#9d8fd6')}</i>
+        <div class="hx">${head}</div>
+        ${r.ms != null ? `<div class="qdms"><b>${r.ms}</b><small>MS</small></div>` : ''}
+        ${r.opp != null ? `<div class="sub">They drew in ${r.opp} ms</div>` : ''}
+        ${r.cold ? '<div class="sub">You weren’t holstered at DRAW: +150 ms</div>' : ''}
+        ${good && r.pts ? `<div class="pill qdpts">+${r.pts}${g.king && g.streak > 1 ? ` · ${g.streak} IN A ROW` : ''}</div>` : ''}
+        <div class="sub">${r.legend ? `${g.streak} in a row: you ride off into the sunset a LEGEND. +${r.legend}` : good ? 'You hold the hill. Next challenger incoming.' : 'Back of the line. Bet on the next one!'}</div>
+        <div class="sub dim">Slow-mo replay on the TV</div></div>`;
+    },
+  };
+}
+function viewQdWatch(g) {
+  const face = (f, cls = '') => (f ? `<span class="qdface ${cls}" style="--c:${COLORS[f.color % 16]}">${avatarSVG(f.avatar, COLORS[f.color % 16])}</span>` : '');
+  return {
+    build(el) {
+      el.classList.add('center');
+      const next = g.role === 'next';
+      el.innerHTML = `<div class="row" style="width:100%"><span class="pill">${g.final ? 'FINAL SHOWDOWN' : `DUEL ${g.n} OF ${g.of}`}</span><span class="spacer"></span><span class="pill">${g.w}W ${g.l}L</span></div>
+        ${next ? '<div class="qdnext">YOU’RE UP NEXT<small>Get your thumb ready</small></div>' : ''}
+        <div class="qdvs">${face(g.a, g.kingFace && g.kingFace.id === g.a.id ? 'king' : '')}<b>VS</b>${face(g.b, g.kingFace && g.kingFace.id === g.b.id ? 'king' : '')}</div>
+        <div class="qdnames"><span style="color:${COLORS[g.a.color % 16]}">${esc(g.a.name)}</span><span style="color:${COLORS[g.b.color % 16]}">${esc(g.b.name)}</span></div>
+        <div class="sub qdwin"></div>
+        <div class="sub">${g.late ? 'You joined mid-showdown: bet and heckle, you’re in the next game.' : 'Watch the TV. Bet when the window opens. Then make some noise.'}</div>
+        ${emoteBar('HECKLE THE DUELISTS')}`;
+      if (next) { buzz([60, 40, 60]); sound.play('beep'); }
+      this.el = el; this.update(S);
+    },
+    update(s2) {
+      const g2 = s2?.game || s2?.gallery; if (!g2 || !this.el) return;
+      const w = this.el.querySelector('.qdwin'); if (!w) return;
+      const r = g2.result;
+      const t = r ? (r.win ? `${r.win.name} WINS` : r.how === 'tie' ? 'NOBODY DREW' : '') : '';
+      if (w.textContent !== t) { w.textContent = t; if (t) { w.animate([{ transform: 'scale(1.6)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 360, easing: 'cubic-bezier(.2,1.4,.4,1)' }); } }
+    },
+  };
+}
+
+// ------------------------------------------------------------ BETS (any game that opens a window)
+// A layer over whatever screen is up: two big sides, your chips, a countdown. Tap a side to put a chip
+// on it, tap again for more, tap the other side to switch. It closes itself when the window does.
+let betEl = null, betKey = 0, betTimer = 0;
+function betLayer(s) {
+  const b = s && s.phase === 'play' ? s.bets : null;
+  const on = !!(b && b.can && b.ends > net.now());
+  if (!on) { if (betEl) { const e = betEl; betEl = null; betKey = 0; clearInterval(betTimer); e.classList.add('out'); setTimeout(() => e.remove(), 300); } return; }
+  if (!betEl || betKey !== b.key) {
+    if (betEl) betEl.remove();
+    betKey = b.key;
+    betEl = document.createElement('div'); betEl.className = 'betlayer';
+    const opt = (o) => `<button class="blopt" data-o="${esc(o.id)}" style="--c:${o.color}"><span class="blfaces">${o.faces.slice(0, 4).map((f) => `<span class="av">${avatarSVG(f.avatar, COLORS[f.color % 16])}</span>`).join('')}</span><b>${esc(o.label)}</b><span class="blstake"></span></button>`;
+    betEl.innerHTML = `<div class="blin"><div class="row"><span class="bltitle">PLACE YOUR BETS</span><span class="spacer"></span><span class="timer"></span></div>
+      <div class="blopts${b.options.length > 2 ? ' many' : ''}">${b.options.map(opt).join('')}</div>
+      <div class="blhand"></div><div class="sub blrule">Tap a side to bet a chip. Tap again for more, up to ${b.max}. Winners split the losers’ chips.</div></div>`;
+    document.body.appendChild(betEl);
+    betEl.querySelector('.blopts').onclick = (e) => {
+      const btn = e.target.closest('.blopt'); if (!btn) return;
+      send({ t: 'bet', o: btn.dataset.o });
+      sound.play('chip'); buzz(20);
+      const r = btn.getBoundingClientRect(); fx.burst(r.left + r.width / 2, r.top + r.height / 2, { n: 18, colors: [btn.style.getPropertyValue('--c'), '#FFD400', '#fff'], speed: 520 });
+      btn.animate([{ transform: 'scale(.9)' }, { transform: 'scale(1.05)' }, { transform: 'none' }], { duration: 260 });
+    };
+    betEl.animate([{ transform: 'translateY(100%)' }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.2,1.2,.4,1)' });
+    buzz([30, 40, 30]); sound.play('coin');
+    clearInterval(betTimer);
+    betTimer = setInterval(() => { if (!betEl) return clearInterval(betTimer); const sb = S?.bets; if (!sb || sb.ends <= net.now()) return betLayer(S); setTimer(betEl.querySelector('.timer'), left(sb.ends)); }, 200);
+  }
+  setTimer(betEl.querySelector('.timer'), left(b.ends));
+  for (const btn of betEl.querySelectorAll('.blopt')) {
+    const mine = b.stake && b.stake.o === btn.dataset.o;
+    btn.classList.toggle('on', !!mine);
+    btn.querySelector('.blstake').innerHTML = mine ? `<i class="chips">${'<i></i>'.repeat(b.stake.n)}</i>${b.stake.n} ON IT` : '';
+  }
+  const inHand = b.chips;
+  betEl.querySelector('.blhand').innerHTML = `<span>YOUR CHIPS</span><i class="chips big">${'<i></i>'.repeat(Math.min(8, Math.max(0, inHand)))}</i><b>${inHand}</b>${inHand <= 0 && !b.stake ? '<small>Broke? Tap a side. The house spots you one.</small>' : ''}${b.rollover ? `<small>+${b.rollover} pts rolled into this pot</small>` : ''}`;
+}
+function betEv(m) {
+  if (m.k === 'betres') {
+    if (m.won) { flash('#FFD400', 500); fx.confetti(90, ['#FFD400', '#FF9F1A', '#fff']); fx.pop(m.pts ? `+${m.pts} CALLED IT!` : 'CALLED IT!', fx.w / 2, fx.h * 0.3, '#FFD400', 38, 1.6); sound.play('coin'); setTimeout(() => sound.play('coin'), 150); buzz([40, 30, 40, 30, 120]); }
+    else { fx.pop(`${m.n} CHIP${m.n > 1 ? 'S' : ''} GONE`, fx.w / 2, fx.h * 0.3, '#FF4D4D', 34, 1.4); sound.play('nope'); buzz(140); }
+    return true;
+  }
+  if (m.k === 'betspot') { fx.pop('THE HOUSE SPOTS YOU ONE', fx.w / 2, fx.h * 0.2, '#FFD400', 24, 1.4); sound.play('coin'); return true; }
+  return false;
 }
 
 setInterval(() => cur?.update?.(S), 250);

@@ -419,7 +419,7 @@ function viewVote() {
     update(s) {
       const vo = v(); if (!vo) return;
       const k = `${vo.opts.map((o) => o.game + (o.remix ? o.remix.id : '')).join('|')}:${s.isHost}`;
-      if (k !== built) { build(s); if (pickOpen) { el.querySelector('.vpick')?.click(); pickOpen = true; } }
+      if (k !== built) { build(s); const l = el.querySelector('.vlist'), pb = el.querySelector('.vpick'); if (pickOpen && l && pb) { l.style.display = 'grid'; pb.textContent = 'CLOSE'; } else pickOpen = false; }
       step(s); paint(s);
     },
     event(m) { if (m.k === 'avoteOpen') { mine = null; } },

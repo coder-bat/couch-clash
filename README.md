@@ -97,7 +97,7 @@ node server.js --bots 14 --demo   # the bots play the whole show while you watch
   <tr>
     <td width="50%" valign="top">
       <h3>🔥 Hot Seat</h3>
-      One player takes the hot seat and secretly sets a dial about themselves, like "how scared of spiders are you?". Everyone else grills them out loud while they answer with reaction buttons only, then the room locks in guesses. Dead-on guesses score big, and so does a seat nobody can read. Needs 3 or more.
+      One player takes the hot seat and secretly sets a dial about themselves, like "how scared of spiders are you?". Everyone else grills them out loud while they answer with reaction buttons only, then the room locks in guesses. Dead-on guesses score big, and the player in the seat scores when the room reads them well. Needs 3 or more.
     </td>
     <td width="50%" valign="top"></td>
   </tr>
@@ -105,7 +105,7 @@ node server.js --bots 14 --demo   # the bots play the whole show while you watch
 
 ### 🌙 The night
 
-A night is six to eight games with a shape. Two warm-up games, then the **main event** at double points, then a **finale** at double points where the players at the bottom get a catch-up power: a rocket that triples their points, a pickpocket that steals from the leader, or a head start. Before each game the TV shows two options and every phone votes. When a game comes back a second time it comes back as a **remix**, like Scribble's ONE CRAYON or Tick Tick Boom's THREE BOMBS.
+A night is eight games with a shape (fewer if a small room runs out of games it can play). Two warm-up games, then the **main event** at double points, then a **finale** at double points where the players at the bottom get a catch-up power: a rocket that triples their points, a pickpocket that steals from the leader, or a head start. Before each game the TV shows two options and every phone votes. When a game comes back a second time it comes back as a **remix**, like Scribble's ONE CRAYON or Tick Tick Boom's THREE BOMBS.
 
 During Tug Wars and Quick Draw the whole room can **bet chips** on a side for a few seconds. At the end of the night the TV plays a **highlight reel** of the best moments (the comeback pull, the fastest draw, the bullseye guess), hands out **awards**, then crowns the champ. Champions, records and rivalries go into a **hall of fame** that the lobby shows next time (saved to `data/hall.json`; bots don't count).
 

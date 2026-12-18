@@ -90,4 +90,4 @@ function finish() {
   log(ok ? 'PASS' : 'FAIL', 'games:', games.join(','), 'errors:', stats.errors.length);
   srv.kill(); process.exit(ok ? 0 : 1);
 }
-setTimeout(() => { log('TIMEOUT. phases:', stats.phases.join(' > ')); srv.kill(); process.exit(3); }, 30 * 60 * 1000);
+setTimeout(() => { log('TIMEOUT. phases:', stats.phases.join(' > ')); srv.kill(); process.exit(3); }, 55 * 60 * 1000);

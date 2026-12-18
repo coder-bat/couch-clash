@@ -37,7 +37,7 @@ function tileVars(ctx, p) { const c = ctx.col(p); return `--c:${c};--c2:${c}44;-
 export function lobby(ctx) {
   let el, key = '', qrUrl = '', tiles = [], factKey = '';
   const jar = houseJar(ctx);
-  const TIPS = [ORDER.length + ' GAMES', 'UP TO 16 PLAYERS', 'NO APP TO INSTALL', 'SCRIBBLE SHOWDOWN', 'TUG WARS', 'ZOOMIES', 'TICK TICK BOOM', 'QUICK DRAW', 'PHONES AT THE READY', 'TRASH TALK ENCOURAGED', 'WINNER GETS BRAGGING RIGHTS'];
+  const TIPS = [ORDER.length + ' GAMES', 'UP TO 16 PLAYERS', 'NO APP TO INSTALL', 'SCRIBBLE SHOWDOWN', 'TUG WARS', 'ZOOMIES', 'TICK TICK BOOM', 'QUICK DRAW', 'FREEZE!', 'HOT SEAT', 'PHONES AT THE READY', 'TRASH TALK ENCOURAGED', 'WINNER GETS BRAGGING RIGHTS'];
   function drawQR(url) {
     if (url === qrUrl) return; qrUrl = url;
     const qr = qrcode(0, 'M'); qr.addData(url); qr.make();

@@ -59,7 +59,7 @@ const PUB = path.join(__dirname, 'public');
 // game has been played the vote offers remixes (a game played again with a twist, see BaseGame.REMIXES).
 // ARC_PACE (tests and screenshot runs only) stretches the vote and act-card timings so slow headless captures can catch them.
 const PACE = Math.min(6, Math.max(1, +process.env.ARC_PACE || 1));
-const ARC = { min: 6, max: 7, warm: 2, voteSecs: 12 * PACE, revealMs: 3800 * PACE, soloMs: 2600 * PACE, firstMs: 1500, actMs: { warm: 4300 * PACE, main: 4800 * PACE, finale: 8600 * PACE } };
+const ARC = { min: 6, max: 8, warm: 2, voteSecs: 12 * PACE, revealMs: 3800 * PACE, soloMs: 2600 * PACE, firstMs: 1500, actMs: { warm: 4300 * PACE, main: 4800 * PACE, finale: 8600 * PACE } };
 const ACTS = { warm: { name: 'WARM-UP', mult: 1 }, main: { name: 'MAIN EVENT', mult: 2 }, finale: { name: 'FINALE', mult: 2 } };
 // Catch-up powers, dealt from the bottom of the board up: last place gets the rocket.
 const POWERS = { rocket: { mult: 3 }, pickpocket: { pts: 250 }, headstart: { pts: 200 } };
@@ -471,7 +471,8 @@ class Room {
   board() { return [...this.players.values()].sort((a, b) => b.score - a.score || a.joinedAt - b.joinedAt).map((p) => ({ id: p.id, score: p.score })); }
   // ---------- the night's arc ----------
   newArc() { return { len: 0, log: [], cur: null, powers: null, leader: null }; }
-  arcLen() { return Math.min(ARC.max, Math.max(ARC.min, GAME_ORDER.length)); }
+  // Every game once, plus one spare slot so a remix can win a vote somewhere in the night.
+  arcLen() { return Math.min(ARC.max, Math.max(ARC.min, GAME_ORDER.length + 1)); }
   actOf(i, len = this.arc.len || this.arcLen()) { return i >= len - 1 ? 'finale' : i < ARC.warm ? 'warm' : 'main'; }
   // A twist for a game played again tonight: one it hasn't had yet if it can, else any of its twists.
   pickTwist(id) {
@@ -493,7 +494,11 @@ class Room {
     rem.sort((a, b) => (a === last) - (b === last)); // the game just played goes to the back of the queue
     const slots = this.arc.len - this.arc.log.length;
     const ids = fresh.slice(0, 2);
-    if (fresh.length < slots) while (ids.length < 2 && rem.length) ids.push(rem.shift());
+    if (fresh.length < slots && rem.length) {
+      // A spare slot: put a remix up against a fresh game now and then, so the twist can land anywhere.
+      if (ids.length === 2 && this.arc.log.length >= 1 && Math.random() < 0.45) ids[1] = rem.shift();
+      while (ids.length < 2 && rem.length) ids.push(rem.shift());
+    }
     return ids.map((id) => ({ game: id, remix: tonight.has(id) ? this.pickTwist(id) : null }));
   }
   startSelect() {

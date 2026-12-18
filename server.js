@@ -8,6 +8,8 @@ const os = require('os');
 const { handleUpgrade } = require('./lib/ws');
 const { BotBrain, BOT_NAMES } = require('./lib/bots');
 const { stem } = require('./lib/content');
+const { Night } = require('./lib/moments');
+const { Hall } = require('./lib/hall');
 const GAMES = {
   scribble: require('./lib/games/scribble'),
   tug: require('./lib/games/tug'),
@@ -23,6 +25,8 @@ const PORT = +(process.env.PORT || argVal('--port', 8080));
 const START_BOTS = +argVal('--bots', 0);
 const DEMO = process.argv.includes('--demo'); // bots run the whole show by themselves (for trying it solo)
 const PUBLIC_URL = process.env.PUBLIC_URL || argVal('--url', '');
+// Hall of fame file (champions, records, rivalries). Tests pass a temp path so they never write into the repo.
+const HALL_FILE = path.resolve(argVal('--hall', path.join(__dirname, 'data', 'hall.json')));
 const MAX_PLAYERS = 16;
 const BOUNTY = 150; // what the night's leader loses to whoever beats them in a game
 const HEAD_START = 100; // on a rematch, everyone but last night's champ starts with this
@@ -97,6 +101,10 @@ class Room {
     this.arc = this.newArc();
     this.vote = null; // { votes: Map(playerId -> option index), at: Map } while the room votes the next game
     this.lastTick = Date.now();
+    this.bootAt = Date.now();
+    this.story = new Night(this); // the night's moments, for the highlight reel (wraps sendTv to listen)
+    this.hall = new Hall(HALL_FILE);
+    this.hallKey = ''; this.hallView = null;
     setInterval(() => this.tick(), 50);
     setInterval(() => this.sendAll({ t: 'time', now: Date.now() }), 5000);
   }
@@ -222,6 +230,7 @@ class Room {
       case 'results': if (a === 'next') this.afterResults(); break;
       case 'court': if (a === 'next' || a === 'skip') { if (this.phaseData.step === 'vote') this.courtReveal(); else this.toScoreboard(); } break;
       case 'scoreboard': if (a === 'next') this.afterBoard(); break;
+      case 'reel': if (a === 'next') this.reelSkip(); else if (a === 'skip') this.toFinal(); break;
       case 'final': if (a === 'again' || a === 'next') this.rematch(); break;
     }
   }
@@ -265,6 +274,7 @@ class Room {
     if (arcRes) arcRes.steals = this.pickpockets(rows);
     const bounty = this.claimBounty(crowned, rows);
     const gid = this.gameId;
+    try { this.story.gameOver(gid, this.game, rows, bounty, extra.headline); } catch (e) { console.error('moments gameOver error', e); }
     this.game = null;
     this.setPhase('results', 11, { game: gid, rows, prev, bounty, court: rows.length >= COURT_MIN && !!COURT_QS[gid], arc: arcRes, ...extra });
   }
@@ -335,6 +345,7 @@ class Room {
     const top = Math.max(0, ...Object.values(votes));
     const ids = top > 0 ? Object.keys(votes).filter((id) => votes[id] === top) : [];
     for (const id of ids) { const p = this.players.get(id); if (p) p.score += COURT_BONUS; }
+    try { this.story.verdict(this.phaseData.game, this.phaseData.title, ids); } catch (e) { console.error('moments verdict error', e); }
     const verdict = { ids, pts: ids.length ? COURT_BONUS : 0, top, votes, hung: !ids.length || ids.length > 3, none: !ids.length, n: this.court ? this.court.votes.size : 0 };
     this.phaseData = { ...this.phaseData, step: 'reveal', verdict };
     this.phaseEnds = Date.now() + COURT_REVEAL_SECS * 1000;
@@ -374,14 +385,71 @@ class Room {
     return gap <= Math.max(80, b[0].score * 0.12) ? [b[0].id, b[1].id] : null;
   }
   afterBoard() { if (this.arc.len && this.arc.log.length >= this.arc.len) this.toFinal(); else this.startSelect(); }
+  // The single way to end a night: the highlight reel first (if there is anything to show), then the final.
   toFinal() {
+    if (this.phase !== 'reel') {
+      let plan = null;
+      try { plan = this.story.plan(); } catch (e) { console.error('reel plan error', e); }
+      if (plan) {
+        this.setPhase('reel', plan.total / 1000, { start: Date.now(), total: plan.total, awardsAt: plan.awardsAt, segs: plan.segs, night: this.night });
+        this.reelMine = plan.mine;
+        return;
+      }
+    }
+    this.reelMine = null;
+    this.crownNight();
+  }
+  // Host taps NEXT during the reel: jump to the awards, or if they're already on, to the final.
+  reelSkip() {
+    const d = this.phaseData, now = Date.now();
+    if (now - d.start + 1500 < d.awardsAt && d.awardsAt < d.total) {
+      d.start = now - d.awardsAt;
+      this.phaseEnds = d.start + d.total; this.phaseData = { ...d }; this.dirty = true;
+      this.sendAll({ t: 'ev', k: 'reelSkip' });
+    } else this.toFinal();
+  }
+  crownNight() {
     const board = this.board();
     const champ = board[0] && board[0].score > 0 ? this.players.get(board[0].id) : null;
     // Count each night's win once, even if the host goes back to the lobby and crowns again.
     // If the host crowns again later the same night with a new leader, the star moves to them.
     if (this.crownedNight === this.night && this.lastChamp !== (champ ? champ.id : null)) { const old = this.players.get(this.lastChamp); if (old && old.series) old.series--; this.crownedNight = null; }
     if (this.crownedNight !== this.night) { this.crownedNight = this.night; if (champ) champ.series = (champ.series || 0) + 1; this.lastChamp = champ ? champ.id : null; }
-    this.setPhase('final', 0, { board, night: this.night, champ: champ ? champ.id : null });
+    let records = [];
+    try { records = this.recordHall(champ, board); } catch (e) { console.error('hall of fame error', e); }
+    this.setPhase('final', 0, { board, night: this.night, champ: champ ? champ.id : null, records });
+  }
+  // Save tonight to the hall of fame. Bots never make the hall. Returns the records broken tonight.
+  recordHall(champ, board) {
+    const human = (id) => { const p = this.players.get(id); return p && !p.bot ? p : null; };
+    const st = this.story;
+    const names = board.map((b) => human(b.id)).filter((p) => p && (p.connected || st.tally[p.id])).map((p) => p.name);
+    const best = {};
+    const pickBest = (key, vals, lo) => {
+      let top = null;
+      for (const [id, v] of Object.entries(vals)) { const p = human(id); if (p && (!top || (lo ? v < top.value : v > top.value))) top = { name: p.name, value: v }; }
+      if (top) best[key] = top;
+    };
+    pickBest('survived', st.best.survived); pickBest('fastest', st.best.fastest, true); pickBest('pull', st.best.pull); pickBest('race', st.best.race, true); pickBest('streak', st.streaks());
+    const rivals = {};
+    for (const [k, r] of Object.entries(st.rivals)) { const [a, b] = k.split('|').map(human); if (a && b) rivals[a.name + '|' + b.name] = r; }
+    const c = champ && !champ.bot ? champ : null;
+    const broken = this.hall.recordNight({ key: `${this.code}:${this.bootAt}:${this.night}`, champ: c ? c.name : '', score: c ? c.score : 0, names, best, rivals });
+    this.hallKey = '';
+    return broken;
+  }
+  // Lobby view of the hall, cached until the room or the hall changes.
+  hallFor() {
+    const here = this.roster().filter((p) => !p.bot);
+    const key = this.hall.rev + ':' + here.map((p) => p.id + p.name).join('|');
+    if (key !== this.hallKey) {
+      this.hallKey = key;
+      const v = this.hall.lobby(here.map((p) => p.name));
+      const titles = {}; let champId = null;
+      for (const p of here) { if (v.titles[p.name]) titles[p.id] = v.titles[p.name]; if (v.champ && p.name === v.champ) champId = p.id; }
+      this.hallView = { champ: v.champ, champId, titles, facts: v.facts };
+    }
+    return this.hallView;
   }
   // Run it back: a new night with the series tally kept and a head start for everyone but the champ.
   rematch() {
@@ -390,6 +458,7 @@ class Room {
     this.played = [];
     this.courtUsed.clear();
     this.arc = this.newArc(); // a fresh arc: warm-up again, new powers, nothing remixed yet
+    this.story.reset();
     this.setPhase('lobby');
   }
   board() { return [...this.players.values()].sort((a, b) => b.score - a.score || a.joinedAt - b.joinedAt).map((p) => ({ id: p.id, score: p.score })); }
@@ -600,7 +669,7 @@ class Room {
       .map((p) => ({ id: p.id, name: p.name, avatar: p.avatar, color: p.color, score: p.score, on: p.connected, host: !!p.host, bot: !!p.bot, series: p.series || 0, crown: p.id === this._crown }));
   }
   tvSnap() {
-    return { t: 'state', s: { code: this.code, join: this.join, night: this.night, champ: this.lastChamp, headStart: HEAD_START, bounty: BOUNTY, phase: this.phase, ends: this.phaseEnds, data: this.phaseData, players: this.playersOut(), gameId: this.gameId, played: this.played, house: { words: this.house.words.length, cats: this.house.cats.length }, game: this.phase === 'play' && this.game ? this.game.tvState() : null, arc: this.arcOut() } };
+    return { t: 'state', s: { code: this.code, join: this.join, night: this.night, champ: this.lastChamp, headStart: HEAD_START, bounty: BOUNTY, phase: this.phase, ends: this.phaseEnds, data: this.phaseData, players: this.playersOut(), gameId: this.gameId, played: this.played, house: { words: this.house.words.length, cats: this.house.cats.length }, hall: this.phase === 'lobby' || this.phase === 'select' ? this.hallFor() : null, game: this.phase === 'play' && this.game ? this.game.tvState() : null, arc: this.arcOut() } };
   }
   phoneSnap(p) {
     const inGame = !!(this.game && this.phase === 'play' && this.game.has(p.id));
@@ -611,7 +680,8 @@ class Room {
     if (this.phase === 'results') { const rows = this.phaseData.rows || []; const i = rows.findIndex((r) => r.id === p.id); data.game = this.phaseData.game; data.mine = rows[i] || null; data.rank = i + 1; data.of = rows.length; data.headline = this.phaseData.headline || ''; }
     if (this.phase === 'results' && this.phaseData.bounty) { const bt = this.phaseData.bounty; data.bounty = { pts: bt.pts, mine: bt.to === p.id ? 1 : bt.from === p.id ? -1 : 0, from: (this.players.get(bt.from) || {}).name, to: (this.players.get(bt.to) || {}).name }; }
     if (this.phase === 'scoreboard' || this.phase === 'final') { const b = this.phaseData.board || this.board(); data.rank = b.findIndex((r) => r.id === p.id) + 1; data.of = b.length; data.leader = b[0] ? (this.players.get(b[0].id) || {}).name : ''; }
-    if (this.phase === 'final') { data.headStart = HEAD_START; data.night = this.night; data.series = p.series || 0; data.champ = this.phaseData.champ === p.id; }
+    if (this.phase === 'final') { data.headStart = HEAD_START; data.night = this.night; data.series = p.series || 0; data.champ = this.phaseData.champ === p.id; data.records = (this.phaseData.records || []).filter((r) => r.name === p.name && !p.bot); }
+    if (this.phase === 'reel') { const d = this.phaseData; data.reel = { start: d.start, total: d.total, awardsAt: d.awardsAt, mine: (this.reelMine && this.reelMine[p.id]) || [] }; }
     if (this.phase === 'results') data.court = !!this.phaseData.court;
     if (this.phase === 'court') {
       const d = this.phaseData, v = d.verdict;
@@ -663,6 +733,7 @@ class Room {
       else if (this.phase === 'results') this.afterResults();
       else if (this.phase === 'court') { if (this.phaseData.step === 'vote') this.courtReveal(); else this.toScoreboard(); }
       else if (this.phase === 'scoreboard') { this.phaseEnds = 0; this.dirty = true; }
+      else if (this.phase === 'reel') this.toFinal();
     }
     if (this.phase === 'select') this.voteTick(now);
     if (this.game && this.phase === 'play') { try { this.game.tick(dt); } catch (e) { console.error('game tick error', e); } }

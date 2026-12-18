@@ -2,6 +2,7 @@
 import { GAMES, ORDER, ICON } from '../common/meta.js';
 import { CRITTERS } from '../common/avatars.js';
 import { CROWN_SVG } from '../common/crown.js';
+import { GAVEL_SVG, BLOCK_SVG, BENCH_SVG, jarSVG, SLIP_SVG } from '../common/court.js';
 
 const h = (html) => { const d = document.createElement('div'); d.innerHTML = html.trim(); return d.firstChild; };
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -22,6 +23,7 @@ function tileVars(ctx, p) { const c = ctx.col(p); return `--c:${c};--c2:${c}44;-
 // ---------------------------------------------------------------- LOBBY
 export function lobby(ctx) {
   let el, key = '', qrUrl = '', tiles = [];
+  const jar = houseJar(ctx);
   const TIPS = ['FOUR GAMES', 'UP TO 16 PLAYERS', 'NO APP TO INSTALL', 'SCRIBBLE SHOWDOWN', 'TUG WARS', 'ZOOMIES', 'TICK TICK BOOM', 'PHONES AT THE READY', 'TRASH TALK ENCOURAGED', 'WINNER GETS BRAGGING RIGHTS'];
   function drawQR(url) {
     if (url === qrUrl) return; qrUrl = url;
@@ -56,6 +58,7 @@ export function lobby(ctx) {
     const hint = el.querySelector('.hosthint');
     const host = ps.find((p) => p.host);
     hint.textContent = ps.length < 2 ? 'WAITING FOR PLAYERS…' : host ? `${host.name}, PRESS START ON YOUR PHONE` : 'PRESS SPACE TO START';
+    jar.set(s.house);
   }
   return {
     enter(root, s) {
@@ -75,9 +78,11 @@ export function lobby(ctx) {
         <div class="roster panel"><h2>PLAYERS <span></span></h2><div class="grid"></div><div class="hosthint" style="bottom:26px"></div></div>
         <div class="foot"><div class="ticker">${(TIPS.join('  ✦  ') + '  ✦  ').repeat(2)}</div></div>
       </div>`);
+      jar.mount(el.querySelector('.roster'));
       root.appendChild(el); render(s);
     },
     update(s) { render(s); },
+    event(m) { if (m.k === 'house') jar.added(m); },
     joined(p) {
       ctx.sound.play('join');
       requestAnimationFrame(() => {
@@ -147,6 +152,7 @@ export function select(ctx) {
       cvs = [...el.querySelectorAll('.cab')].map((c) => ({ id: c.dataset.g, x: c.querySelector('canvas').getContext('2d') }));
       ctx.sound.play('chat');
     },
+    event(m) { if (m.k === 'house') { ctx.toast(`A NEW HOUSE WORD IN THE JAR · ${m.n}`, 1800); ctx.sound.play('coin'); } },
     render(dt, t) { for (const c of cvs) attract(c.id, c.x, t, 306, 226); },
     async leave(s) {
       if (s.phase !== 'intro') return;
@@ -206,7 +212,7 @@ export function results(ctx) {
       el = h(`<div class="res"><h1 style="color:#fff;text-shadow:0 0 14px ${g.c1},0 0 40px ${g.c2}">${g.name}</h1><div class="headline">${esc(s.data.headline || '')}</div>
         <div class="podium">${podiumHTML(ctx, rows)}</div>
         <div class="restlist">${rows.slice(3, 14).map((r, i) => { const p = ctx.P(r.id); return `<div class="rrow" style="--c:${ctx.col(p)};animation-delay:${1.6 + i * 0.07}s"><div class="rk">${i + 4}</div><div class="av">${ctx.av(p)}</div><div><div class="nm" style="color:${ctx.col(p)}">${esc(p?.name)}</div><div class="nt">${esc(r.note || '')}</div></div><div class="pt">+${r.pts}</div></div>`; }).join('')}</div>
-        <div class="foot-hint" style="left:auto;right:40px;width:auto">Standings next</div></div>`);
+        <div class="foot-hint" style="left:auto;right:40px;width:auto">${s.data.court ? 'Room court next' : 'Standings next'}</div></div>`);
       if (rows.length <= 3) el.querySelector('.podium').style.left = '550px';
       const bt = s.data.bounty;
       if (bt) {
@@ -236,7 +242,7 @@ export function scoreboard(ctx) {
       const box = el.querySelector('.rows');
       rows = board.map((b) => {
         const p = ctx.P(b.id), c = ctx.col(p), from = prev[b.id] ?? 0;
-        const r = h(`<div class="brow" style="--c:${c};--c2:${c}55"><div class="rk"></div><div class="av">${ctx.av(p)}${b.id === s.data.crown ? `<span class="lead">${CROWN_SVG}</span>` : ''}</div><div class="nm">${esc(p?.name)}${(p?.series || 0) ? STARS(p.series) : ''}</div><div class="trk"><div class="fill"></div></div><div class="sc">${from}</div><div class="gain">${b.score - from < 0 ? '−' + (from - b.score) : '+' + (b.score - from)}</div></div>`);
+        const r = h(`<div class="brow" style="--c:${c};--c2:${c}55"><div class="rk"></div><div class="av">${ctx.av(p)}${b.id === s.data.crown ? `<span class="lead">${CROWN_SVG}</span>` : ''}</div><div class="nm">${esc(p?.name)}${(p?.series || 0) ? STARS(p.series) : ''}${s.data.court && s.data.court.ids.includes(b.id) ? `<span class="cgav" title="court">${GAVEL_SVG}</span>` : ''}</div><div class="trk"><div class="fill"></div></div><div class="sc">${from}</div><div class="gain">${b.score - from < 0 ? '−' + (from - b.score) : '+' + (b.score - from)}</div></div>`);
         box.appendChild(r);
         return { el: r, from, to: b.score, max, oldRank: before.findIndex((x) => x.id === b.id), newRank: board.indexOf(b), step };
       });
@@ -302,6 +308,146 @@ export function final(ctx) {
         ctx.fx.ring(x, y, c, 160, 0.5, 6);
         if (Math.random() < 0.5) ctx.sound.play('pop');
       }
+    },
+  };
+}
+
+// ---------------------------------------------------------------- ROOM COURT (drop 2, part D)
+// After a game with 3+ players, the TV asks the room one funny question and everyone votes on their phone.
+// The TV shows who has voted (never who for), then a drumroll, a gavel bang and the verdict.
+const COURT_THEME = { top: '#0a0318', mid: '#3b0f3f', hor: '#ffb000', grid: '#ffb000', sun: ['#ffe600', '#ff8a00'], mtn: '#1a0828' };
+export function court(ctx) {
+  let el, revealed = false, lastSec = -1, timers = [];
+  const later = (fn, ms) => timers.push(setTimeout(fn, ms));
+  const facePx = (n) => (n <= 4 ? 210 : n <= 6 ? 170 : n <= 8 ? 150 : n <= 10 ? 124 : n <= 12 ? 104 : 86);
+  function center(node) {
+    const r = node.getBoundingClientRect(), a = document.querySelector('#app').getBoundingClientRect(), k = 1920 / a.width;
+    return [(r.left + r.width / 2 - a.left) * k, (r.top + r.height / 2 - a.top) * k];
+  }
+  function markVoted(id, juice) {
+    const j = el?.querySelector(`.juror[data-id="${CSS.escape(id)}"]`); if (!j || j.classList.contains('in')) return;
+    j.classList.add('in');
+    if (!juice) return;
+    const p = ctx.P(id), c = ctx.col(p), [x, y] = center(j);
+    ctx.fx.burst(x, y, { n: 26, colors: [c, '#fff', '#ffd400'], speed: 420, size: 9 }); ctx.fx.ring(x, y, c, 90, 0.45, 8);
+    ctx.sound.play('pop', { pitch: 4 + ((Math.random() * 5) | 0) });
+    el.querySelector('.gav')?.animate([{ transform: 'rotate(-10deg)' }, { transform: 'rotate(-48deg)' }, { transform: 'rotate(-10deg)' }], { duration: 260, easing: 'ease-in-out' });
+  }
+  function counter(s) {
+    const d = s.data, of = el.querySelectorAll('.juror').length, n = (d.voted || []).filter((id) => el.querySelector(`.juror[data-id="${CSS.escape(id)}"]`)).length;
+    el.querySelector('.jcount').textContent = `${n}/${of} VOTED`;
+  }
+  function reveal(s, quick) {
+    if (revealed) return; revealed = true;
+    const v = s.data.verdict || { ids: [], votes: {}, pts: 0, hung: true, none: true };
+    el.classList.add('deliberate');
+    el.querySelector('.ring')?.remove();
+    el.querySelector('.qlabel').textContent = 'THE COURT HAS REACHED A VERDICT';
+    const wait = quick ? 300 : 2500;
+    if (!quick) { ctx.sound.play('drumroll'); setTimeout(() => ctx.sound.play('drumroll'), 900); }
+    later(() => {
+      // the gavel comes down
+      el.classList.add('bang');
+      ctx.sound.play('stamp'); ctx.sound.play('boom'); ctx.fx.shake(22, 0.45);
+      const g = el.querySelector('.gavelwrap'); if (g) { const [x, y] = center(g.querySelector('.blk')); ctx.fx.ring(x, y, '#ffd400', 320, 0.5, 16); ctx.fx.burst(x, y, { n: 50, colors: ['#ffd400', '#fff', '#ff8a00'], speed: 700, shape: 'spark' }); }
+      for (const d of el.querySelectorAll('.dock')) d.classList.toggle('win', v.ids.includes(d.dataset.id));
+      // the tally: how many votes each got (counts only, never who voted for whom)
+      const tally = Object.entries(v.votes || {}).filter(([id, n]) => n > 0 && ctx.P(id)).sort((a, b) => b[1] - a[1]).slice(0, 7);
+      const tallyHTML = tally.length ? `<div class="tally">${tally.map(([id, n]) => { const p = ctx.P(id); return `<span style="--c:${ctx.col(p)}"><i>${ctx.av(p)}</i>${n}</span>`; }).join('')}</div>` : '';
+      const box = el.querySelector('.verdict');
+      if (!v.ids.length) {
+        box.innerHTML = `<div class="vcard"><div class="hung"><b>HUNG JURY</b><small>Nobody voted. No points for anyone.</small></div></div>`;
+        ctx.sound.play('nope');
+      } else {
+        const big = v.ids.length === 1 ? 250 : v.ids.length <= 3 ? 190 : v.ids.length <= 6 ? 130 : 96;
+        box.innerHTML = `<div class="vcard"><div class="vlabel">THE COURT FINDS</div><div class="vwho">${v.ids.map((id, i) => { const p = ctx.P(id); return `<div class="vp" style="--c:${ctx.col(p)};--d:${i * 0.12}s"><div class="av" style="width:${big}px;height:${big}px">${ctx.av(p)}</div><b>${esc(p?.name)}</b><em>+${v.pts}</em></div>`; }).join('')}</div>
+          <div class="vtitle">${esc(s.data.title || '')}</div>${v.hung ? '<div class="hungtag">HUNG JURY · EVERYONE TIED GETS IT</div>' : ''}${tallyHTML}</div>`;
+        later(() => {
+          ctx.sound.play('fanfare'); ctx.sound.play('cheer');
+          ctx.fx.cannon(80, 1080, -Math.PI / 3); ctx.fx.cannon(1840, 1080, -Math.PI * 2 / 3);
+          for (const vp of box.querySelectorAll('.vp')) { const [x, y] = center(vp.querySelector('.av')); ctx.fx.text(`+${v.pts}`, x, y - 40, { color: '#b6ff00', size: 84 }); ctx.fx.burst(x, y, { n: 70, colors: [vp.style.getPropertyValue('--c'), '#fff', '#ffe600'], speed: 800 }); }
+        }, 260);
+        later(() => ctx.sound.play('coin'), 700);
+      }
+      box.classList.add('on');
+    }, wait);
+  }
+  return {
+    enter(root, s) {
+      ctx.bg.setTheme(COURT_THEME);
+      const d = s.data, g = GAMES[d.game] || { c1: '#ffe600', c2: '#ff2e88', name: '' };
+      const cands = (d.cands || []).map((id) => ctx.P(id)).filter(Boolean);
+      const jurors = s.players.filter((p) => p.on && (d.cands || []).some((id) => id !== p.id));
+      const fp = facePx(cands.length);
+      el = h(`<div class="court" style="--g1:${g.c1};--g2:${g.c2}">
+        <div class="ctop"><span class="seal"></span>ROOM COURT<small>${esc(g.name || '')} · IN SESSION</small><i class="rec"></i></div>
+        <div class="qlabel">THE COURT ASKS</div>
+        <div class="q">${esc(d.q || '')}</div>
+        <div class="docks" style="--fp:${fp}px">${cands.map((p, i) => `<div class="dock" data-id="${esc(p.id)}" style="--c:${ctx.col(p)};animation-delay:${0.25 + i * 0.06}s"><div class="av" style="animation-delay:${-i * 0.31}s">${ctx.av(p)}</div><b>${esc(p.name)}</b></div>`).join('')}</div>
+        <div class="jury"><div class="jlabel">THE JURY <span class="jcount"></span></div><div class="jurors">${jurors.map((p) => `<div class="juror" data-id="${esc(p.id)}" style="--c:${ctx.col(p)}"><div class="av">${ctx.av(p)}</div><i class="tick"></i></div>`).join('')}</div></div>
+        <div class="bench">${BENCH_SVG}</div>
+        <div class="gavelwrap"><div class="blk">${BLOCK_SVG}</div><div class="gav">${GAVEL_SVG}</div></div>
+        <div class="ctimer">${ctx.ringHTML()}</div>
+        <div class="verdict"></div>
+        <div class="foot-hint">Vote on your phone · it’s secret · +${d.bonus || 50} to the verdict</div>
+      </div>`);
+      root.appendChild(el);
+      for (const id of d.voted || []) markVoted(id, false);
+      counter(s);
+      revealed = false; lastSec = -1;
+      ctx.sound.play('stamp'); setTimeout(() => ctx.sound.play('chat'), 250);
+      el.querySelector('.q').animate([{ transform: 'scale(2.2) rotate(-4deg)', opacity: 0, filter: 'blur(10px)' }, { transform: 'scale(.95) rotate(-1deg)', opacity: 1, filter: 'blur(0)', offset: 0.7 }, { transform: 'none' }], { duration: 650, delay: 150, easing: 'cubic-bezier(.2,.9,.3,1.2)', fill: 'backwards' });
+      if (d.step === 'reveal') reveal(s, true);
+    },
+    update(s) {
+      if (!el || s.phase !== 'court') return;
+      for (const id of s.data.voted || []) markVoted(id, true);
+      counter(s);
+      if (s.data.step === 'reveal') reveal(s, false);
+    },
+    event(m) { if (m.k === 'voted' && el && !revealed) { markVoted(m.id, true); } },
+    render() {
+      const s = ctx.S; if (!el || !s || s.phase !== 'court' || revealed) return;
+      ctx.setRing(el.querySelector('.ring'), s.ends, s.data.total || 20);
+      const sec = secsLeft(ctx, s);
+      if (sec !== lastSec) { lastSec = sec; if (sec > 0 && sec <= 5) ctx.sound.play('tick'); }
+    },
+    exit() { for (const t of timers) clearTimeout(t); timers = []; el = null; },
+  };
+}
+
+// ---------------------------------------------------------------- HOUSE WORDS JAR (lobby sticker)
+// Shows how many secret house words are in the jar (never the words: they're for Scribble and Boom).
+export function houseJar(ctx) {
+  let node, last = -1;
+  return {
+    mount(parent) {
+      node = h(`<div class="housejar"><div class="jar"></div><div class="jcap"><b></b><small></small></div></div>`);
+      parent.appendChild(node);
+    },
+    set(house) {
+      if (!node) return;
+      const w = house?.words || 0, c = house?.cats || 0, n = w + c;
+      if (n === last) return; last = n;
+      node.querySelector('.jar').innerHTML = jarSVG(n);
+      node.querySelector('.jcap b').textContent = n ? `HOUSE WORDS: ${n}` : 'HOUSE WORDS';
+      node.querySelector('.jcap small').textContent = n ? `${w} to draw · ${c} bomb · all secret` : 'Add yours on your phone';
+      node.classList.toggle('empty', !n);
+    },
+    added(m) {
+      if (!node) return;
+      const col = ['#FF2E88', '#00E5FF', '#FFE600', '#B6FF00', '#A259FF', '#FF8A00'][(m.n || 0) % 6];
+      const slip = h(`<div class="flyslip">${SLIP_SVG(col)}</div>`);
+      node.appendChild(slip);
+      slip.animate([{ transform: 'translate(-160px,-260px) rotate(-200deg) scale(1.3)', opacity: 0 }, { opacity: 1, offset: 0.2 }, { transform: 'translate(0,-40px) rotate(20deg) scale(1)', offset: 0.75 }, { transform: 'translate(0,30px) rotate(0) scale(.6)', opacity: 0 }], { duration: 750, easing: 'cubic-bezier(.4,0,.6,1)' }).onfinish = () => slip.remove();
+      setTimeout(() => {
+        node.querySelector('.jar').animate([{ transform: 'scale(1) rotate(0)' }, { transform: 'scale(1.25,.85) rotate(-8deg)' }, { transform: 'scale(.92,1.1) rotate(6deg)' }, { transform: 'none' }], { duration: 520, easing: 'cubic-bezier(.2,1.6,.4,1)' });
+        node.querySelector('.jcap b').animate([{ transform: 'scale(1.5)', color: '#b6ff00' }, { transform: 'none' }], { duration: 500, easing: 'ease-out' });
+        ctx.sound.play('coin');
+        const r = node.querySelector('.jar').getBoundingClientRect(), a = document.querySelector('#app').getBoundingClientRect(), k = 1920 / a.width;
+        const x = (r.left + r.width / 2 - a.left) * k, y = (r.top + r.height * 0.3 - a.top) * k;
+        ctx.fx.burst(x, y, { n: 30, colors: [col, '#fff', '#ffe600'], speed: 420, size: 9 });
+      }, 560);
     },
   };
 }

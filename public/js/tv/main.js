@@ -33,6 +33,7 @@ const ctx = {
     return svgCache.get(key);
   },
   now: () => net.now(),
+  send: (o) => net.send(o), // e.g. a scene asking the server to resend its drawing after a reload
   host(a, extra = {}) { net.send({ t: 'host', a, ...extra }); },
   toast(text, ms = 2600) { const t = $('#toast'); t.textContent = text; t.classList.add('on'); clearTimeout(ctx._tt); ctx._tt = setTimeout(() => t.classList.remove('on'), ms); },
   banner(html, color = '#fff', opts = {}) {
@@ -59,8 +60,8 @@ const ctx = {
 };
 window.__cc = ctx;
 
-const SCENES = { lobby: shell.lobby, select: shell.select, intro: shell.intro, results: shell.results, scoreboard: shell.scoreboard, final: shell.final, 'play:scribble': scribble, 'play:tug': tug, 'play:zoomies': zoomies, 'play:boom': boom };
-const MUSIC = { lobby: 'lobby', select: 'select', intro: null, results: 'score', scoreboard: 'score', final: 'score' };
+const SCENES = { lobby: shell.lobby, select: shell.select, intro: shell.intro, results: shell.results, court: shell.court, scoreboard: shell.scoreboard, final: shell.final, 'play:scribble': scribble, 'play:tug': tug, 'play:zoomies': zoomies, 'play:boom': boom };
+const MUSIC = { lobby: 'lobby', select: 'select', intro: null, results: 'score', court: 'select', scoreboard: 'score', final: 'score' };
 let scene = null, sceneKey = null, booted = false, switching = false, pending = false;
 const keyOf = (s) => (s.phase === 'play' ? 'play:' + s.gameId : s.phase);
 

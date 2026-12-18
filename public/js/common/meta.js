@@ -1,13 +1,13 @@
 // Game catalogue + hand-drawn neon pictograms (no stock icon sets).
 export const GAMES = {
   scribble: { name: 'SCRIBBLE SHOWDOWN', lines: ['SCRIBBLE', 'SHOWDOWN'], c1: '#FFE600', c2: '#FF2E88', music: 'scribble', tag: 'One artist draws. Thirteen detectives race to guess.',
-    how: [['pen', 'The artist secretly gets a word and draws it on their phone'], ['eye', 'The drawing appears live on the TV'], ['type', 'Type your guess. Faster guesses score more']] },
+    how: [['pen', 'The artist secretly gets a word and draws it on their phone'], ['eye', 'Shout your guess! The artist taps whoever says it first'], ['type', 'Final round: one of you is a Fake Artist. Spot them']] },
   tug: { name: 'TUG WARS', lines: ['TUG', 'WARS'], c1: '#00E5FF', c2: '#FF2E88', music: 'tug', tag: 'Team Volt vs Team Blaze. One glowing rope. Tap for your life.',
     how: [['team', 'You get split into two teams of seven'], ['tap', 'Hammer your button as fast as you can'], ['rope', 'Drag the rope over your line. Best of three']] },
   zoomies: { name: 'ZOOMIES', lines: ['ZOOMIES'], c1: '#B6FF00', c2: '#FF8A00', music: 'zoomies', tag: 'Fourteen pups. One track. Absolute chaos.',
     how: [['swipe', 'Tap to run. Swipe up (or hit JUMP) to clear hurdles and grab bones'], ['eye', 'Squirrel on the TV? Freeze! Tap and your dog runs after it'], ['flag', 'Three bones give you the zoomies. Two races, then the podium']] },
   boom: { name: 'TICK TICK BOOM', lines: ['TICK TICK', 'BOOM'], c1: '#FF4D4D', c2: '#FFB000', music: 'boom', tag: 'Name a thing to pass the bomb. Don’t be holding it.',
-    how: [['bomb', 'Get the bomb and your phone shows a category'], ['type', 'Type something that fits to pass it on'], ['boom', 'Holding it when it blows? You’re out']] },
+    how: [['bomb', 'Get the bomb? Shout out a thing that fits the category'], ['eye', 'A judge says YES and you throw it on (or type it)'], ['boom', 'Holding it when it blows? You’re out, so snip their fuses']] },
 };
 export const ORDER = ['scribble', 'tug', 'zoomies', 'boom'];
 

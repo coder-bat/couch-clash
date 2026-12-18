@@ -29,7 +29,7 @@ export function stripHTML(s, opts = {}) {
 
 // ---------------------------------------------------------------- SELECT: THE ROOM VOTES
 export function select(ctx) {
-  let inner = null, el, cards = [], cvs = [], step = '', revealed = false, actEl = null, timers = [], lastSec = -1, single = false, spin = null;
+  let inner = null, el, cards = [], cvs = [], step = '', revealed = false, actEl = null, timers = [], lastSec = -1, single = false, spin = null, rootEl = null, seq = null;
   const later = (fn, ms) => timers.push(setTimeout(fn, ms));
   function cardHTML(o, i, mult) {
     const g = GAMES[o.game] || { name: o.game, lines: [o.game], c1: '#fff', c2: '#fff', tag: '' };
@@ -110,7 +110,7 @@ export function select(ctx) {
   }
   return {
     enter(root, s) {
-      const v = s.data.vote;
+      const v = s.data.vote; rootEl = root; seq = v ? v.seq : null;
       if (!v) { inner = shell.select(ctx); return inner.enter(root, s); }
       ctx.bg.setTheme({ top: '#07021a', mid: '#2a0a52', hor: '#ff2e88', grid: '#ff2e88', sun: ['#ffe600', '#ff2e88'], mtn: '#12063a' });
       single = v.opts.length < 2;
@@ -135,6 +135,8 @@ export function select(ctx) {
       if (inner) return inner.update?.(s);
       if (!el || s.phase !== 'select') return;
       const v = s.data.vote; if (!v) return;
+      // The server re-ran the vote in place (a player left and the winner can't start): new cards.
+      if (v.seq !== seq) { clearTimeout(spin); for (const x of timers) clearTimeout(x); timers = []; el.remove(); el = null; actEl = null; cards = []; cvs = []; return this.enter(rootEl, s); }
       faces(s); sub(s);
       if (v.step !== step) {
         step = v.step;

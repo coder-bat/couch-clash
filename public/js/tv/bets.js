@@ -122,7 +122,7 @@ export function betsOverlay(ctx, host) {
     update(s) {
       const b = s && s.phase === 'play' ? s.bets : null;
       B = b;
-      if (!b) { if (el) kill(); return; }
+      if (!b) { if (el) kill(); done = 0; return; }
       if (b.key !== key) { if (done === b.key) return; build(b); }
       if (!el) return;
       el.classList.toggle('top', b.pos === 'top');

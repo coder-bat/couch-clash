@@ -65,7 +65,7 @@ const ACTS = { warm: { name: 'WARM-UP', mult: 1 }, main: { name: 'MAIN EVENT', m
 const POWERS = { rocket: { mult: 3 }, pickpocket: { pts: 250 }, headstart: { pts: 200 } };
 const POWER_DECK = ['rocket', 'pickpocket', 'headstart'];
 const shuffleArr = (arr) => { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
-const remixesOf = (id) => (GAMES[id] && Array.isArray(GAMES[id].REMIXES) ? GAMES[id].REMIXES : []);
+const remixesOf = (id) => (Object.hasOwn(GAMES, id) && Array.isArray(GAMES[id].REMIXES) ? GAMES[id].REMIXES : []);
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.ico': 'image/x-icon' };
 
@@ -229,7 +229,7 @@ class Room {
     switch (this.phase) {
       case 'lobby': if (a === 'start' || a === 'next') this.startSelect(); break;
       case 'select':
-        if (a === 'pick' && GAMES[m.game]) this.startIntro(m.game);
+        if (a === 'pick' && typeof m.game === 'string' && Object.hasOwn(GAMES, m.game)) this.startIntro(m.game);
         else if (a === 'final') this.toFinal();
         else if (a === 'next') this.voteGo(true); // skip the vote: the leader (or the winner, once revealed) goes now
         break;
@@ -251,6 +251,7 @@ class Room {
   // remix: a twist object from the vote, or undefined to choose one (a game already played tonight gets a twist
   // if it has any; a game without remixes just plays again as normal).
   startIntro(id, remix) {
+    if (typeof id !== 'string' || !Object.hasOwn(GAMES, id)) return false;
     if (this.roster().length < MIN_PLAYERS[id]) { this.sendTv({ t: 'ev', k: 'toast', text: `Need ${MIN_PLAYERS[id]}+ players for that one` }); return false; }
     if (!this.arc.len) this.arc.len = this.arcLen();
     if (remix === undefined) remix = this.arc.log.some((e) => e.game === id) ? this.pickTwist(id) : null;
@@ -511,7 +512,7 @@ class Room {
     if (act === 'finale' && !this.arc.powers) this.dealPowers();
     const opens = Date.now() + (actCard ? ARC.actMs[act] : ARC.firstMs);
     const ends = opens + ARC.voteSecs * 1000;
-    this.setPhase('select', 0, { vote: { opts, step: 'wait', opens, ends, dur: ARC.voteSecs, by: opts.map(() => []), winner: -1, tie: false, revealEnds: 0 }, actCard, slot, act });
+    this.setPhase('select', 0, { vote: { seq: (this.voteSeq = (this.voteSeq || 0) + 1), opts, step: 'wait', opens, ends, dur: ARC.voteSecs, by: opts.map(() => []), winner: -1, tie: false, revealEnds: 0 }, actCard, slot, act });
     this.phaseEnds = ends;
     this.vote = { votes: new Map(), at: new Map() };
   }

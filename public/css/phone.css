@@ -167,3 +167,12 @@ body.fast #floor { animation-duration: .35s; opacity: .7; }
 .mash canvas { position: relative; z-index: 1; }
 .avgrid { grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 5px; } .avgrid button { min-width: 0; } .avgrid button svg { width: 100%; height: 100%; display: block; }
 .ropebar { margin-top: 16px; }
+
+/* zoomies: bones meter, track marks, boost */
+.zbones { display: flex; gap: 4px; margin-right: 8px; }
+.zbones svg { width: 30px; height: 16px; fill: #ffffff26; transition: fill .2s, transform .2s; }
+.zbones svg.got { fill: #fff7d6; filter: drop-shadow(0 0 6px #ffe600); transform: scale(1.15); }
+.minitrack .mud { position: absolute; top: 4px; bottom: 4px; border-radius: 8px; background: #6b4423; }
+.minitrack .bn { position: absolute; top: 3px; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: #fff7d6; box-shadow: 0 0 6px #ffe600; }
+.mash.zoom { --bc: #ff66f5 !important; animation: zoomHue .5s linear infinite; }
+@keyframes zoomHue { to { filter: hue-rotate(360deg); } }

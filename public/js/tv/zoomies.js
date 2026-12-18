@@ -12,10 +12,8 @@ export default function zoomies(ctx) {
     if (st.sub !== lastSub) {
       lastSub = st.sub;
       if (st.sub === 'ready') { ctx.sound.play('whoosh'); ctx.sound.play('bark'); }
-      if (st.sub === 'raceEnd') {
-        const top3 = (st.finished || []).slice(0, 3).map((id, i) => `${['1ST', '2ND', '3RD'][i]} ${ctx.P(id)?.name || ''}`).join('  ·  ');
-        ctx.banner(`RACE ${st.race} DONE<small>${top3 || 'Nobody made it!'}</small>`, '#b6ff00', { size: 110, top: 380 });
-      }
+      // the podium is drawn by the scene; this times the sound to the steps rising
+      if (st.sub === 'raceEnd') { ctx.sound.play('drumroll'); setTimeout(() => { if (lastSub === 'raceEnd') { ctx.sound.play('fanfare'); ctx.sound.play('cheer'); } }, 2000); }
     }
   }
   return {
@@ -41,6 +39,12 @@ export default function zoomies(ctx) {
       if (m.k === 'go') ctx.sound.play('go');
       else if (m.k === 'trip') ctx.sound.play('trip');
       else if (m.k === 'jump') { const now = performance.now(); if (now - lastJumpSnd > 120) { lastJumpSnd = now; ctx.sound.play('jump'); } }
+      else if (m.k === 'squirrel') { ctx.sound.play('whoosh'); ctx.sound.play('pop'); setTimeout(() => ctx.sound.play('stamp'), (m.warn || 0.9) * 1000); }
+      else if (m.k === 'chase') { ctx.sound.play('bark'); ctx.sound.play('nope'); }
+      else if (m.k === 'goodDog') ctx.sound.play((m.ids || []).length ? 'ding' : 'buzz');
+      else if (m.k === 'bone') ctx.sound.play('coin');
+      else if (m.k === 'zoom') { ctx.sound.play('power'); ctx.sound.play('bark'); }
+      else if (m.k === 'mud') { const now = performance.now(); if (now - lastJumpSnd > 120) { lastJumpSnd = now; ctx.sound.play('pop'); } }
       else if (m.k === 'finish') { if (m.place === 1) { ctx.sound.play('fanfare'); ctx.sound.play('bark'); } else ctx.sound.play('finish'); }
     },
     render(dt) { if (x && scene) scene.render(x, dt); },

@@ -5,7 +5,7 @@ export const GAMES = {
   tug: { name: 'TUG WARS', lines: ['TUG', 'WARS'], c1: '#00E5FF', c2: '#FF2E88', music: 'tug', tag: 'Team Volt vs Team Blaze. One glowing rope. Tap for your life.',
     how: [['team', 'You get split into two teams of seven'], ['tap', 'Hammer your button as fast as you can'], ['rope', 'Drag the rope over your line. Best of three']] },
   zoomies: { name: 'ZOOMIES', lines: ['ZOOMIES'], c1: '#B6FF00', c2: '#FF8A00', music: 'zoomies', tag: 'Fourteen pups. One track. Absolute chaos.',
-    how: [['tap', 'Tap anywhere on your phone to run'], ['swipe', 'Swipe up (or hit JUMP) to leap the hurdles'], ['flag', 'First across the line wins. Two races']] },
+    how: [['swipe', 'Tap to run. Swipe up (or hit JUMP) to clear hurdles and grab bones'], ['eye', 'Squirrel on the TV? Freeze! Tap and your dog runs after it'], ['flag', 'Three bones give you the zoomies. Two races, then the podium']] },
   boom: { name: 'TICK TICK BOOM', lines: ['TICK TICK', 'BOOM'], c1: '#FF4D4D', c2: '#FFB000', music: 'boom', tag: 'Name a thing to pass the bomb. Don’t be holding it.',
     how: [['bomb', 'Get the bomb and your phone shows a category'], ['type', 'Type something that fits to pass it on'], ['boom', 'Holding it when it blows? You’re out']] },
 };

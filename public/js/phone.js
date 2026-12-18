@@ -495,12 +495,12 @@ function viewZoomies(s) {
   const g = s.game, dog = DOGS[g.breed];
   let pend = 0, timer = 0, sy = 0, sid = -1, raf = 0, cv, phase = 0, lastX = 0, stun = 0, juice = null;
   const LEN = g.len || 1000;
-  if (g.sub === 'raceEnd') return { build(el) { const r = g.result; el.classList.add('center'); el.innerHTML = `<div class="sub">RACE ${g.race} OF ${g.races}</div><div class="bigrank">${r ? ord(r.place) : '—'}</div>${r ? medal(r.place) : ''}<div class="sub">${r && r.time ? `${r.time}s` : 'Didn’t finish'}${r && r.trips ? ` · tripped ${r.trips}×` : ''}</div><div class="hx" style="color:#b6ff00">+<span class="cu">0</span></div>`; rankIn(el.querySelector('.bigrank')); countUp(el.querySelector('.cu'), r ? r.pts : 0, 900); } };
+  if (g.sub === 'raceEnd') return { build(el) { const r = g.result; const extra = r ? [r.trips ? `tripped ${r.trips}×` : '', r.zooms ? `${r.zooms}× zoomies` : '', r.chases ? `chased ${r.chases} squirrel${r.chases > 1 ? 's' : ''}` : ''].filter(Boolean) : []; el.classList.add('center'); el.innerHTML = `<div class="sub">RACE ${g.race} OF ${g.races}</div><div class="bigrank">${r ? ord(r.place) : '—'}</div>${r ? medal(r.place) : ''}<div class="sub">${r && r.time ? `${r.time}s` : 'Didn’t finish'}${extra.length ? ' · ' + extra.join(' · ') : ''}</div><div class="hx" style="color:#b6ff00">+<span class="cu">0</span></div><div class="sub">Look at the TV for the podium</div>`; rankIn(el.querySelector('.bigrank')); countUp(el.querySelector('.cu'), r ? r.pts : 0, 900); } };
   return {
     build(el) {
-      el.innerHTML = `<div class="row"><span class="pill" style="background:#b6ff00;color:#0b0620">LANE ${g.lane + 1} · ${dog[0]}</span><span class="spacer"></span><span class="pill">RACE ${g.race}/${g.races}</span></div>
-        <div class="minitrack">${(g.obs || []).map((o) => `<span class="ob" style="left:${o / LEN * 100}%"></span>`).join('')}<span class="flag"></span><span class="me" style="left:0%">${avatarSVG(S.me.avatar, COLORS[S.me.color % 16])}</span></div><div class="warn"></div>
-        <button class="mash" style="--bc:#b6ff00;flex:1"><canvas width="240" height="120" style="width:200px;height:100px;display:block;margin:0 auto"></canvas><span class="lbl">${g.sub === 'ready' ? 'ON YOUR MARKS' : 'TAP TO RUN'}<small class="n">${g.sub === 'ready' ? 'Tap fast to run · swipe up to jump' : 'Swipe up to jump'}</small></span></button>
+      el.innerHTML = `<div class="row"><span class="pill" style="background:#b6ff00;color:#0b0620">LANE ${g.lane + 1} · ${dog[0]}</span><span class="spacer"></span><span class="zbones">${BONE.repeat(3)}</span><span class="pill">RACE ${g.race}/${g.races}</span></div>
+        <div class="minitrack">${(g.mud || []).map(([o, w]) => `<span class="mud" style="left:${o / LEN * 100}%;width:${Math.max(2, w / LEN * 100)}%"></span>`).join('')}${(g.bones || []).map((o) => `<span class="bn" style="left:${o / LEN * 100}%"></span>`).join('')}${(g.obs || []).map((o) => `<span class="ob" style="left:${o / LEN * 100}%"></span>`).join('')}<span class="flag"></span><span class="me" style="left:0%">${avatarSVG(S.me.avatar, COLORS[S.me.color % 16])}</span></div><div class="warn"></div>
+        <button class="mash" style="--bc:#b6ff00;flex:1"><canvas width="240" height="120" style="width:200px;height:100px;display:block;margin:0 auto"></canvas><span class="lbl">${g.sub === 'ready' ? 'ON YOUR MARKS' : 'TAP TO RUN'}<small class="n">${g.sub === 'ready' ? 'Tap fast · jump for bones · freeze for squirrels on the TV' : 'Swipe up to jump'}</small></span></button>
         <button class="btn mash jump" style="--bc:#ffe600">JUMP ⤒</button>${heatBar()}`;
       cv = el.querySelector('canvas'); const x = cv.getContext('2d');
       const pad = el.querySelectorAll('.mash')[0], jump = el.querySelector('.jump');
@@ -527,15 +527,26 @@ function viewZoomies(s) {
         phase += (m.x - lastX) * 0.25; lastX = m.x; stun = m.s;
         const w = this.el.querySelector('.warn');
         const near = m.n >= 0 && m.n < 40 && !m.a;
-        w.classList.toggle('on', near); w.textContent = m.s ? 'OOF! SHAKE IT OFF' : near ? 'JUMP!' : m.a ? 'WHEEE' : '';
+        // m.q (squirrel on the TV) is left out on purpose: the warning only shows on the big screen
+        w.classList.toggle('on', near || !!m.c);
+        w.textContent = m.c ? 'SQUIRREL! WATCH THE TV' : m.s ? 'OOF! SHAKE IT OFF' : near ? 'JUMP!' : m.z ? 'ZOOMIES!!' : m.m ? 'MUD! JUMP OUT' : m.a ? 'WHEEE' : '';
+        this.el.querySelectorAll('.zbones svg').forEach((b, i) => b.classList.toggle('got', i < (m.b || 0)));
+        this.el.querySelector('.mash').classList.toggle('zoom', !!m.z);
         this.el.querySelector('.jump').classList.toggle('now', near);
         if (near && !this.warned) { this.warned = true; buzz(30); } if (!near) this.warned = false;
+      } else if (m.t === 'ev') {
+        if (m.k === 'chase') { buzz([200, 60, 200]); sound.play('nope'); fx.pop('SQUIRREL!', fx.w / 2, fx.h * 0.4, '#FF8A00', 52); }
+        else if (m.k === 'goodDog') { buzz([30, 40, 30]); sound.play('ding'); fx.pop('GOOD DOG!', fx.w / 2, fx.h * 0.4, '#B6FF00', 52); fx.confetti(40); }
+        else if (m.k === 'bone') { buzz(25); sound.play('coin'); fx.pop('BONE!', fx.w / 2, fx.h * 0.3, '#fff7d6', 40, 0.8); }
+        else if (m.k === 'zoom') { buzz([60, 30, 60, 30, 120]); sound.play('power'); fx.pop('ZOOMIES!', fx.w / 2, fx.h * 0.35, '#FF66F5', 64, 1.3); fx.confetti(60); }
+        else if (m.k === 'mud') buzz(60);
       }
     },
     exit() { clearInterval(timer); cancelAnimationFrame(raf); juice?.stop(); },
   };
 }
 
+const BONE = '<svg viewBox="0 0 40 20"><path d="M8 4a4 4 0 0 1 7 2h10a4 4 0 1 1 7 4 4 4 0 1 1-7 4H15a4 4 0 1 1-7-4 4 4 0 0 1 0-6z"/></svg>';
 // ------------------------------------------------------------ TICK TICK BOOM
 const BOMB = `<svg class="bombimg" viewBox="0 0 100 100"><defs><radialGradient id="bg1" cx=".35" cy=".35"><stop offset="0" stop-color="#ff8080"/><stop offset="1" stop-color="#3a0000"/></radialGradient></defs><circle cx="46" cy="58" r="34" fill="url(#bg1)" stroke="#ff4d4d" stroke-width="3" style="filter:drop-shadow(0 0 10px #ff2020)"/><rect x="38" y="18" width="16" height="10" rx="2" fill="#2a2a36"/><path d="M46 18 Q56 4 72 10" stroke="#c8a878" stroke-width="4" fill="none"/><circle cx="74" cy="9" r="6" fill="#ffe600"><animate attributeName="r" values="4;8;4" dur=".25s" repeatCount="indefinite"/></circle></svg>`;
 function viewBoom(s) {

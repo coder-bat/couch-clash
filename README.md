@@ -76,7 +76,7 @@ node server.js --bots 14 --demo   # the bots play the whole show while you watch
     <td width="50%" valign="top">
       <img src="docs/game-zoomies.jpg" alt="Zoomies on the TV">
       <h3>🐕 Zoomies</h3>
-      Fourteen pups, one track, absolute chaos. Tap to run, swipe up or hit JUMP to clear the hurdles, and don't trip. Your phone shows a mini track with every hurdle coming up. Two races.
+      Fourteen pups, one track, absolute chaos, shown like a TV broadcast with a camera that follows the pack. Tap to run, swipe up or hit JUMP to clear the hurdles and grab floating bones; three bones give your dog the zoomies. When a squirrel shows up on the TV, freeze: anyone still tapping sends their dog off after it. Mud slows you down, close finishes get a slow-mo replay, and each race ends on a podium. Two races.
     </td>
     <td width="50%" valign="top">
       <img src="docs/game-boom.jpg" alt="Tick Tick Boom on the TV">

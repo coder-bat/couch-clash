@@ -293,8 +293,8 @@ body.fast #floor { animation-duration: .35s; opacity: .7; }
 .myvote .av svg { width: 100%; height: 100%; }
 .myvote b { font-family: Bungee; color: var(--c); }
 .cdrum { display: flex; flex-direction: column; align-items: center; gap: 10px; }
-.cdrum .stampgav { animation: gavTap .35s ease-in-out infinite alternate; }
-@keyframes gavTap { from { transform: rotate(-10deg); } to { transform: rotate(-55deg); } }
+.cdrum .stampgav { animation: courtGavTap .35s ease-in-out infinite alternate; }
+@keyframes courtGavTap { from { transform: rotate(-10deg); } to { transform: rotate(-55deg); } }
 .dots3 { display: flex; gap: 10px; }
 .dots3 i { width: 14px; height: 14px; border-radius: 50%; background: #ffd400; box-shadow: 0 0 10px #ffd400; animation: bob .6s ease-in-out infinite; }
 .dots3 i:nth-child(2) { animation-delay: .15s } .dots3 i:nth-child(3) { animation-delay: .3s }
@@ -410,8 +410,8 @@ body.fast #floor { animation-duration: .35s; opacity: .7; }
 /* the judge's card */
 .jcard { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; border-radius: 30px; padding: 16px 12px; background: radial-gradient(120% 60% at 50% 0%, color-mix(in srgb, var(--hc) 30%, #1a0b44), #0b0428 80%); border: 4px solid #ffb000; box-shadow: 0 0 40px #ffb00055, inset 0 0 40px #ffb00022; }
 .jhead { display: flex; align-items: center; gap: 8px; font-family: Bungee; font-size: 20px; color: #ffb000; text-shadow: 0 0 12px #ff8a00; }
-.jhead .gavel { width: 46px; height: 46px; transform-origin: 30% 80%; animation: gavTap 1.4s ease-in-out infinite; }
-@keyframes gavTap { 0%, 70%, 100% { transform: rotate(0); } 80% { transform: rotate(-22deg); } 90% { transform: rotate(6deg); } }
+.jhead .gavel { width: 46px; height: 46px; transform-origin: 30% 80%; animation: judgeGavTap 1.4s ease-in-out infinite; }
+@keyframes judgeGavTap { 0%, 70%, 100% { transform: rotate(0); } 80% { transform: rotate(-22deg); } 90% { transform: rotate(6deg); } }
 .jface { position: relative; }
 .jface .av { width: 120px; height: 120px; filter: drop-shadow(0 0 16px var(--hc)); animation: bob 1.6s ease-in-out infinite; }
 .jface .bombimg { position: absolute; width: 56px; height: 56px; right: -26px; bottom: -6px; }
@@ -479,15 +479,15 @@ body.fast #floor { animation-duration: .35s; opacity: .7; }
 .cs-faces { display: flex; gap: 8px; overflow-x: auto; padding: 8px 2px 2px; scrollbar-width: none; }
 .cs-faces::-webkit-scrollbar { display: none; }
 .cs-none { flex: 1; text-align: center; font-family: Bungee; font-size: 14px; color: #b6ff00; padding: 8px; }
-.cface { position: relative; flex: none; width: 64px; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px 4px; border-radius: 16px; border: 3px solid var(--c); background: radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--c) 35%, transparent), #0b0620 80%); color: #fff; transition: transform .15s cubic-bezier(.2,1.6,.4,1); }
-.cface .av { width: 42px; height: 42px; }
-.cface .av svg { width: 100%; height: 100%; display: block; }
-.cface b { font-family: Rubik; font-weight: 800; font-size: 10px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cface i { position: absolute; inset: -3px; border-radius: 16px; display: grid; place-items: center; font-style: normal; font-family: Bungee; font-size: 13px; line-height: 1; color: #0b0620; background: #b6ff00; opacity: 0; transform: scale(.5); transition: opacity .12s, transform .2s cubic-bezier(.2,1.6,.4,1); pointer-events: none; }
-.cface.arm { transform: scale(1.14) translateY(-4px); box-shadow: 0 0 0 3px #b6ff00, 0 0 22px #b6ff00; z-index: 1; }
-.cface.arm i { opacity: 1; transform: none; animation: armPulse .5s ease-in-out infinite alternate; }
+.callface { position: relative; flex: none; width: 64px; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px 4px; border-radius: 16px; border: 3px solid var(--c); background: radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--c) 35%, transparent), #0b0620 80%); color: #fff; transition: transform .15s cubic-bezier(.2,1.6,.4,1); }
+.callface .av { width: 42px; height: 42px; }
+.callface .av svg { width: 100%; height: 100%; display: block; }
+.callface b { font-family: Rubik; font-weight: 800; font-size: 10px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.callface i { position: absolute; inset: -3px; border-radius: 16px; display: grid; place-items: center; font-style: normal; font-family: Bungee; font-size: 13px; line-height: 1; color: #0b0620; background: #b6ff00; opacity: 0; transform: scale(.5); transition: opacity .12s, transform .2s cubic-bezier(.2,1.6,.4,1); pointer-events: none; }
+.callface.arm { transform: scale(1.14) translateY(-4px); box-shadow: 0 0 0 3px #b6ff00, 0 0 22px #b6ff00; z-index: 1; }
+.callface.arm i { opacity: 1; transform: none; animation: armPulse .5s ease-in-out infinite alternate; }
 @keyframes armPulse { to { background: #fff; } }
-.cface.sent { animation: chosen .5s forwards; }
+.callface.sent { animation: chosen .5s forwards; }
 @keyframes megaShake { 0%, 70%, 100% { transform: rotate(0) } 75% { transform: rotate(-12deg) scale(1.1) } 85% { transform: rotate(10deg) scale(1.1) } }
 /* guessers: SHOUT YOUR GUESS by default */
 .shout { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; position: relative; overflow: hidden; border-color: #ffe60055; }

@@ -400,12 +400,12 @@ function drawPad(g) {
   const redraw = () => { x.clearRect(0, 0, W(), H()); for (const s of strokes) line(s, 0); };
   // Shout it: one tap arms a face ("GOT IT?"), a second tap within 2s awards them. A stray brush of the
   // thumb while drawing only arms it, and it disarms by itself.
-  function disarm(el) { armed = null; clearTimeout(armT); el.querySelectorAll('.cface.arm').forEach((b) => b.classList.remove('arm')); }
+  function disarm(el) { armed = null; clearTimeout(armT); el.querySelectorAll('.callface.arm').forEach((b) => b.classList.remove('arm')); }
   function renderStrip(el, list) {
     const k = list.map((q) => q.id).join('|'); if (k === stripKey) return; stripKey = k;
     const box = el.querySelector('.cs-faces');
     if (!list.length) { box.innerHTML = '<div class="cs-none">EVERYONE GOT IT!</div>'; return; }
-    box.innerHTML = list.map((q) => `<button class="cface${q.id === armed ? ' arm' : ''}" data-id="${esc(q.id)}" style="--c:${COLORS[q.color % 16]}"><span class="av">${avatarSVG(q.avatar, COLORS[q.color % 16])}</span><b>${esc(q.name)}</b><i>GOT IT?</i></button>`).join('');
+    box.innerHTML = list.map((q) => `<button class="callface${q.id === armed ? ' arm' : ''}" data-id="${esc(q.id)}" style="--c:${COLORS[q.color % 16]}"><span class="av">${avatarSVG(q.avatar, COLORS[q.color % 16])}</span><b>${esc(q.name)}</b><i>GOT IT?</i></button>`).join('');
     if (armed && !list.some((q) => q.id === armed)) armed = null;
   }
   return {
@@ -429,7 +429,7 @@ function drawPad(g) {
         else if (b.classList.contains('clr')) { strokes = []; redraw(); input({ k: 'clear' }); }
       };
       el.querySelector('.cs-faces').onclick = (e) => {
-        const b = e.target.closest('.cface'); if (!b || b.classList.contains('sent')) return;
+        const b = e.target.closest('.callface'); if (!b || b.classList.contains('sent')) return;
         const id = b.dataset.id, r = b.getBoundingClientRect();
         if (armed === id) {
           disarm(el); b.classList.add('sent'); input({ k: 'call', id });
@@ -1035,7 +1035,7 @@ function viewBoomAim(s) {
 // Drop 2 "Talk": shout it, a judge rules on it, and the knocked-out crowd snips fuses.
 const GAVEL = '<svg class="gavel" viewBox="0 0 100 100"><rect x="10" y="80" width="50" height="13" rx="6" fill="#A259FF" stroke="#140a2e" stroke-width="5"/><g transform="rotate(-38 50 46)"><rect x="45" y="44" width="11" height="48" rx="5" fill="#C8874A" stroke="#140a2e" stroke-width="5"/><rect x="20" y="20" width="60" height="28" rx="9" fill="#FFB000" stroke="#140a2e" stroke-width="5"/><rect x="13" y="15" width="13" height="38" rx="6" fill="#FFE08A" stroke="#140a2e" stroke-width="5"/><rect x="74" y="15" width="13" height="38" rx="6" fill="#FFE08A" stroke="#140a2e" stroke-width="5"/><path d="M32 27 L58 27" stroke="#fff6" stroke-width="5" stroke-linecap="round"/></g></svg>';
 const SCISSORS = '<svg class="scis" viewBox="0 0 100 100" fill="none" stroke-linecap="round"><path d="M48 46 L95 20" stroke="#140a2e" stroke-width="15"/><path d="M48 54 L95 80" stroke="#140a2e" stroke-width="15"/><path d="M48 46 L95 20" stroke="#E8F4FF" stroke-width="8"/><path d="M48 54 L95 80" stroke="#E8F4FF" stroke-width="8"/><path d="M33 38 L55 57 M33 62 L55 43" stroke="#FF2E88" stroke-width="9"/><circle cx="22" cy="29" r="14" stroke="#FF2E88" stroke-width="9"/><circle cx="22" cy="71" r="14" stroke="#FF2E88" stroke-width="9"/><circle cx="50" cy="50" r="5" fill="#FFE600"/></svg>';
-const MEGA = '<svg class="mega" viewBox="0 0 100 100"><path d="M14 40 L46 26 L46 74 L14 60 Z" fill="#FFE600" stroke="#140a2e" stroke-width="6" stroke-linejoin="round"/><path d="M46 26 L82 10 L82 90 L46 74 Z" fill="#FF8A00" stroke="#140a2e" stroke-width="6" stroke-linejoin="round"/><path d="M22 62 L28 84 L40 84 L36 66" fill="#FFE600" stroke="#140a2e" stroke-width="6" stroke-linejoin="round"/><path d="M90 30 Q98 50 90 70" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round"><animate attributeName="opacity" values="1;.2;1" dur=".6s" repeatCount="indefinite"/></path></svg>';
+const BOOM_MEGA = '<svg class="mega" viewBox="0 0 100 100"><path d="M14 40 L46 26 L46 74 L14 60 Z" fill="#FFE600" stroke="#140a2e" stroke-width="6" stroke-linejoin="round"/><path d="M46 26 L82 10 L82 90 L46 74 Z" fill="#FF8A00" stroke="#140a2e" stroke-width="6" stroke-linejoin="round"/><path d="M22 62 L28 84 L40 84 L36 66" fill="#FFE600" stroke="#140a2e" stroke-width="6" stroke-linejoin="round"/><path d="M90 30 Q98 50 90 70" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round"><animate attributeName="opacity" values="1;.2;1" dur=".6s" repeatCount="indefinite"/></path></svg>';
 const htag = (on) => (on ? '<span class="htag">HOUSE</span>' : '');
 function stampPhone(text, col, sub = '') {
   const d = document.createElement('div'); d.className = 'pstamp'; d.style.setProperty('--sc', col);
@@ -1051,7 +1051,7 @@ function viewBoomHold(s) {
       el.innerHTML = `<div class="bshout">
         <div class="row bjrow">${htag(h.house)}<span class="spacer"></span><span class="jpill">${GAVEL}<b class="jn"></b></span></div>
         <div class="bombscr bshead">${BOMB}<div class="prompt"><small>YOU’VE GOT THE BOMB! NAME…</small>${esc(h.label.toUpperCase())}</div></div>
-        <button class="shoutpad">${MEGA}<b>SHOUT IT!</b><small class="sp2"></small></button>
+        <button class="shoutpad">${BOOM_MEGA}<b>SHOUT IT!</b><small class="sp2"></small></button>
         <form class="row bf"><input class="t bi" maxlength="30" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" placeholder="TYPE IT FAST" enterkeyhint="send"><button class="btn sm" style="font-size:20px;padding:16px;--bc:#ffb000">PASS</button></form>
         <div class="fb sub" style="text-align:center;min-height:22px"></div>
         <div class="row bacts"><button class="btn ghost sm typei">TYPE INSTEAD</button><span class="spacer"></span>${h.swapped ? '' : '<button class="btn ghost sm swap">SWAP (ONCE)</button>'}</div>

@@ -259,10 +259,10 @@ body { background: #05020f; }
 .court .vp .av { filter: drop-shadow(0 0 24px var(--c)); animation: bob 1.6s .8s ease-in-out infinite; }
 .court .vp b { font-family: Bungee; font-size: 40px; color: var(--c); text-shadow: 0 0 16px var(--c); white-space: nowrap; }
 .court .vp em { font-style: normal; font-family: Bungee; font-size: 30px; color: #0b0620; background: #b6ff00; padding: 2px 16px; border-radius: 14px; box-shadow: 0 0 20px #b6ff00; margin-top: 4px; }
-.court .vtitle { display: inline-block; margin-top: 14px; padding: 6px 30px; font-family: Bungee; font-size: 56px; color: #ffd400; border: 6px solid #ffd400; border-radius: 16px; text-shadow: 0 0 18px #ff8a00; box-shadow: 0 0 30px #ffd40066, inset 0 0 20px #ffd40033; transform: rotate(-4deg); animation: stampIn .45s .35s cubic-bezier(.2,1.6,.4,1) both; }
-@keyframes stampIn { from { transform: scale(3) rotate(-18deg); opacity: 0; } }
+.court .vtitle { display: inline-block; margin-top: 14px; padding: 6px 30px; font-family: Bungee; font-size: 56px; color: #ffd400; border: 6px solid #ffd400; border-radius: 16px; text-shadow: 0 0 18px #ff8a00; box-shadow: 0 0 30px #ffd40066, inset 0 0 20px #ffd40033; transform: rotate(-4deg); animation: courtStamp .45s .35s cubic-bezier(.2,1.6,.4,1) both; }
+@keyframes courtStamp { from { transform: scale(3) rotate(-18deg); opacity: 0; } }
 .court .hungtag { margin-top: 10px; font-family: Bungee; font-size: 24px; color: #ff66f5; text-shadow: 0 0 12px #ff66f5; }
-.court .hung b { display: block; font-family: Bungee; font-size: 120px; color: #ff66f5; text-shadow: 0 0 30px #ff66f5; transform: rotate(-5deg); animation: stampIn .5s cubic-bezier(.2,1.6,.4,1) both; }
+.court .hung b { display: block; font-family: Bungee; font-size: 120px; color: #ff66f5; text-shadow: 0 0 30px #ff66f5; transform: rotate(-5deg); animation: courtStamp .5s cubic-bezier(.2,1.6,.4,1) both; }
 .court .hung small { font: 700 30px Rubik; color: #e4d6ff; }
 .court .tally { display: flex; justify-content: center; gap: 14px; margin-top: 16px; animation: slideUp .4s .9s both; }
 .court .tally span { display: flex; align-items: center; gap: 4px; padding: 4px 12px 4px 4px; border-radius: 99px; background: #ffffff10; border: 2px solid var(--c); font-family: Bungee; font-size: 22px; color: var(--c); }

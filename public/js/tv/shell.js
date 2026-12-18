@@ -17,6 +17,7 @@ export const THEMES = {
   tug: { top: '#020a1f', mid: '#0a2a5c', hor: '#00e5ff', grid: '#00e5ff', sun: ['#00e5ff', '#ff2e88'], mtn: '#06143a' },
   zoomies: { top: '#041409', mid: '#0f3d22', hor: '#b6ff00', grid: '#b6ff00', sun: ['#fff36b', '#ff8a00'], mtn: '#082414' },
   boom: { top: '#140303', mid: '#4a0b12', hor: '#ff4d4d', grid: '#ff4d4d', sun: ['#ffb000', '#ff2020'], mtn: '#250508' },
+  freeze: { top: '#050414', mid: '#1a0b3d', hor: '#7ff3ff', grid: '#7ff3ff', sun: ['#ff66f5', '#7ff3ff'], mtn: '#0c0828' },
 };
 // Hall of fame bits on a lobby tile: the defending champ's crown and a title for returning names.
 const isDefending = (s, p) => !!(s.hall && s.hall.champId && s.hall.champId === p.id);
@@ -156,6 +157,18 @@ export function attract(id, x, t, W, H) {
     }
     if (drawn && k < 0.8) { x.font = '44px Bungee'; x.textAlign = 'center'; x.fillStyle = '#fff'; x.shadowColor = '#FFE600'; x.shadowBlur = 20; x.fillText('DRAW!', W / 2, 70); x.shadowBlur = 0; }
     else if (k > 0.25 && k < 0.4) { x.font = '34px Bungee'; x.textAlign = 'center'; x.fillStyle = '#FFE600'; x.fillText('DRAMA', W / 2, 66); }
+  } else if (id === 'freeze') {
+    // FREEZE! attract: critters bop on a disco floor, then the lights cut and everyone turns to ice
+    const cyc = t % 4, cold = cyc > 2.6, b = t * 2;
+    for (let r = 0; r < 4; r++) for (let c = 0; c < 8; c++) { x.fillStyle = cold ? '#0a1a3a' : ['#FF2E88', '#00E5FF', '#FFE600', '#A259FF'][(r + c + Math.floor(b)) % 4]; x.globalAlpha = cold ? 1 : ((r + c + Math.floor(b)) % 2 ? 0.55 : 0.18); x.fillRect(c * (W / 8) + 2, H * 0.5 + r * (H * 0.125) + 2, W / 8 - 4, H * 0.125 - 4); }
+    x.globalAlpha = 1;
+    for (let i = 0; i < 5; i++) {
+      const px = 40 + i * (W - 80) / 4, hop = cold ? 0 : Math.abs(Math.sin(Math.PI * (b + i * 0.25))) * 18, py = H * 0.62 - hop;
+      x.fillStyle = cold ? '#bff4ff' : ['#FF2E88', '#00E5FF', '#B6FF00', '#FF8A00', '#FF66F5'][i]; x.beginPath(); x.ellipse(px, py, 22, 24, cold ? 0 : Math.sin(b * 3 + i) * 0.3, 0, 7); x.fill();
+      x.fillStyle = '#140a2e'; x.beginPath(); x.arc(px - 7, py - 4, 3.5, 0, 7); x.arc(px + 7, py - 4, 3.5, 0, 7); x.fill();
+      if (cold) { x.strokeStyle = '#e8fbff'; x.lineWidth = 3; x.strokeRect(px - 30, py - 32, 60, 62); }
+    }
+    x.font = '34px Bungee'; x.textAlign = 'center'; x.fillStyle = cold ? '#7ff3ff' : '#ff66f5'; x.fillText(cold ? 'FREEZE!' : 'DANCE!', W / 2, 50);
   } else {
     const n = 7, cx = W / 2, cy = H / 2, R = 82, hold = Math.floor(t * 1.6) % n, f = (t * 1.6) % 1;
     for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2 - Math.PI / 2; x.fillStyle = i === hold ? '#ffb000' : '#ffffff55'; x.beginPath(); x.arc(cx + Math.cos(a) * R, cy + Math.sin(a) * R * 0.75, 12, 0, 7); x.fill(); }

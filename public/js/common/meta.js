@@ -10,8 +10,10 @@ export const GAMES = {
     how: [['bomb', 'Get the bomb? Shout out a thing that fits the category'], ['eye', 'A judge says YES and you throw it on (or type it)'], ['boom', 'Holding it when it blows? You’re out, so snip their fuses']] },
   quickdraw: { name: 'QUICK DRAW', lines: ['QUICK', 'DRAW'], c1: '#FFB000', c2: '#FF2E88', music: 'quickdraw', tag: 'Two critters. One sunset. Don’t blink.',
     how: [['holster', 'Your duel? Phone down by your side, thumb on the screen. That’s your holster'], ['draw', 'The TV yells DRAW: lift and slam the screen. Too early is a misfire'], ['chips', 'Not dueling? Bet chips on who wins, then scream for them']] },
+  freeze: { name: 'FREEZE!', lines: ['FREEZE!'], c1: '#7FF3FF', c2: '#FF66F5', music: 'freeze', tag: 'Dance till the music dies. Then don’t move a muscle.',
+    how: [['fzbeat', 'Music on: dance! Tap your phone to the beat'], ['fzhold', 'Music stops? Thumb down and hold dead still till it’s back'], ['fzice', 'Wobble or freeze too late and you’re ice. Then tempt the rest']] },
 };
-export const ORDER = ['scribble', 'tug', 'zoomies', 'boom', 'quickdraw'];
+export const ORDER = ['scribble', 'tug', 'zoomies', 'boom', 'quickdraw', 'freeze'];
 
 const S = (c, inner) => `<svg viewBox="0 0 100 100" fill="none" stroke="${c}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" style="filter:drop-shadow(0 0 6px ${c})">${inner}</svg>`;
 export const ICON = {
@@ -29,6 +31,10 @@ export const ICON = {
   holster: (c) => S(c, `<rect x="30" y="14" width="40" height="72" rx="9"/><path d="M42 22 L58 22" opacity=".6"/><circle cx="50" cy="58" r="11" stroke="#B6FF00"><animate attributeName="r" values="9;14;9" dur="1.2s" repeatCount="indefinite"/></circle><path d="M76 62 Q86 56 88 44 Q90 34 82 34 Q76 34 76 44 L76 52" stroke="#fff"/><path d="M14 92 L86 92" stroke-dasharray="3 7" opacity=".6"/>`),
   draw: (c) => S(c, `<path d="M12 40 L58 40 L58 54 L36 54 L30 74 L16 74 L20 54 L12 54 Z"/><path d="M58 44 L66 44" /><path d="M66 46 L74 30" stroke="#fff"/><rect x="70" y="10" width="26" height="22" rx="3" stroke="#FF4D4D"/><path d="M76 16 L76 26 M82 16 L82 26 M88 16 L88 26" stroke="#FF4D4D" stroke-width="3"/><path d="M36 54 Q40 62 46 60" opacity=".6"/><path d="M4 34 L10 38 M6 46 L12 46" stroke="#FFE600"/>`),
   chips: (c) => S(c, `<ellipse cx="44" cy="72" rx="28" ry="9"/><path d="M16 72 L16 62 M72 72 L72 62"/><ellipse cx="44" cy="62" rx="28" ry="9" stroke="#FF2E88"/><path d="M16 62 L16 52 M72 62 L72 52" stroke="#FF2E88"/><ellipse cx="44" cy="52" rx="28" ry="9" stroke="#00E5FF"/><ellipse cx="44" cy="52" rx="12" ry="4" stroke="#00E5FF" stroke-dasharray="3 5"/><circle cx="80" cy="26" r="12" stroke="#FFE600"><animate attributeName="cy" values="30;20;30" dur="1s" repeatCount="indefinite"/></circle><path d="M80 20 L80 32" stroke="#FFE600" stroke-width="3"><animate attributeName="d" values="M80 24 L80 36;M80 14 L80 26;M80 24 L80 36" dur="1s" repeatCount="indefinite"/></path>`),
+  // FREEZE!: a bouncing note over a beat, a thumb pinned under a freeze ring, a critter in an ice cube
+  fzbeat: (c) => S(c, `<path d="M38 70 L38 18 L78 10 L78 60"/><ellipse cx="29" cy="72" rx="11" ry="8" fill="${c}"/><ellipse cx="69" cy="62" rx="11" ry="8" fill="${c}"/><path d="M38 30 L78 22"/><path d="M10 92 L22 92 M36 92 L48 92 M62 92 L74 92" stroke="#FF66F5"><animate attributeName="opacity" values="1;.25;1" dur=".5s" repeatCount="indefinite"/></path>`),
+  fzhold: (c) => S(c, `<rect x="22" y="40" width="56" height="54" rx="10" stroke-dasharray="6 7"/><path d="M36 64 L36 30 Q36 20 46 20 Q56 20 56 30 L56 52 L68 54 Q78 56 76 66 L72 84 L40 84 Z" fill="#140a2e"/><path d="M50 8 L50 0 M14 22 L8 16 M86 22 L92 16" stroke="#fff"/><circle cx="46" cy="22" r="6" stroke="#FF66F5"><animate attributeName="r" values="6;14;6" dur="1.6s" repeatCount="indefinite"/></circle>`),
+  fzice: (c) => S(c, `<rect x="16" y="20" width="68" height="66" rx="14" fill="${c}" fill-opacity=".18"/><path d="M26 32 L40 28 M26 42 L32 40" stroke="#fff"/><circle cx="42" cy="56" r="5" fill="${c}"/><circle cx="60" cy="56" r="5" fill="${c}"/><path d="M42 72 Q51 66 60 72"/><path d="M84 30 L94 22 M84 44 L96 44 M10 70 L16 64" stroke="#FF66F5"/>`),
   crown: (c = '#FFE600') => `<svg viewBox="0 0 100 70"><path d="M8 60 L14 18 L34 40 L50 6 L66 40 L86 18 L92 60 Z" fill="${c}" stroke="#140a2e" stroke-width="5" stroke-linejoin="round"/><circle cx="50" cy="44" r="7" fill="#FF2E88" stroke="#140a2e" stroke-width="3"/></svg>`,
 };
 

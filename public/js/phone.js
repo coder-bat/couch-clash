@@ -71,6 +71,13 @@ function globalEv(m) {
   } else if (m.k === 'correct') {
     flash('#b6ff00'); sound.play('ding'); buzz([60, 40, 120]); fx.confetti(90);
     fx.pop(`+${m.pts || ''}`, fx.w / 2, fx.h * 0.36, '#B6FF00', 64, 1.5); fx.fountain(fx.w / 2, fx.h * 0.7, 50);
+    if (m.called) setTimeout(() => { fx.pop(`${String(m.called).toUpperCase()} HEARD YOU!`, fx.w / 2, fx.h * 0.22, '#FFE600', 28, 1.6); sound.play('stamp'); }, 250);
+  } else if (m.k === 'fline') {
+    if (m.how === 'done') { fx.pop('NICE LINE!', fx.w / 2, fx.h * 0.3, meCol(), 44, 1.2); fx.burst(fx.w / 2, fx.h * 0.3, { n: 30, colors: [meCol(), '#fff'], speed: 600 }); sound.play('coin'); buzz([30, 30, 60]); }
+    else { fx.pop('TOO SLOW!', fx.w / 2, fx.h * 0.3, '#FF4D4D', 44, 1.2); sound.play('nope'); buzz(150); }
+  } else if (m.k === 'fwon') {
+    flash('#ffe600', 500); fx.confetti(110, ['#FFE600', '#FF2E88', '#B6FF00', '#fff']); sound.play('fanfare'); buzz([60, 40, 60, 40, 160]);
+    fx.pop(`+${m.pts || ''}`, fx.w / 2, fx.h * 0.3, '#FFE600', 70, 1.8);
   }
 }
 // Every button press gets a spark burst in the player's colour and a tiny buzz.
@@ -122,7 +129,7 @@ function keyOf(s) {
   if (s.phase === 'play') {
     if (!s.inGame || !s.game) return 'spectate';
     const g = s.game;
-    if (s.gameId === 'scribble') return `scribble:${g.round}:${g.sub}:${g.role}:${g.got ? 1 : 0}`;
+    if (s.gameId === 'scribble') return `scribble:${g.round}:${g.sub}:${g.role}:${g.got ? 1 : 0}${g.vk ? ':' + g.vk : ''}`;
     if (s.gameId === 'tug') return `tug:${g.round}:${g.sub}${g.draft ? `:${g.draft.role}:${g.draft.myTurn ? 1 : 0}:${g.team}` : ''}`;
     if (s.gameId === 'zoomies') return `zoomies:${g.race}:${g.sub}`;
     if (s.gameId === 'boom') return `boom:${g.round}:${g.sub}:${g.alive ? 1 : 0}:${g.holding ? 'h' + g.holding.label + g.holding.swapped + (g.holding.aim ? 'aim' : '') : ''}`;
@@ -335,25 +342,31 @@ function viewFinal() {
 }
 
 // ------------------------------------------------------------ SCRIBBLE
+// Custom megaphone + eye marks for "shout it" (no emoji, no icon fonts).
+const MEGA = (c = '#FFE600') => `<svg viewBox="0 0 100 80"><path d="M14 30 L44 30 L80 8 L80 72 L44 50 L14 50 Z" fill="${c}" stroke="#0b0620" stroke-width="6" stroke-linejoin="round"/><path d="M26 50 L32 72 L44 72 L40 50" fill="${c}" stroke="#0b0620" stroke-width="5" stroke-linejoin="round"/><path d="M88 26 Q96 40 88 54" fill="none" stroke="${c}" stroke-width="5" stroke-linecap="round"/><path d="M92 14 Q106 40 92 66" fill="none" stroke="${c}" stroke-width="4" stroke-linecap="round" opacity=".6"/></svg>`;
+const EYEMARK = '<svg viewBox="0 0 64 40"><path d="M4 20 Q32 -6 60 20 Q32 46 4 20 Z" fill="none" stroke="#fff" stroke-width="5" stroke-linejoin="round"/><circle cx="32" cy="20" r="9" fill="#fff"/></svg>';
+const HOUSETAG = '<span class="htag">HOUSE WORD</span>';
+let scribbleTyping = false; // a loud room can switch to typing once; it sticks for the game
 function viewScribble(s) {
   const g = s.game;
+  if (g.fake) return viewFake(s);
   if (g.role === 'drawer' && g.sub === 'choose') return {
     build(el) {
       el.innerHTML = `<div class="row"><div class="h">YOUR TURN TO DRAW</div><span class="spacer"></span><span class="timer t"></span></div><div class="sub">Pick a word. Only you can see it.</div>
-        <div class="choices">${(g.choices || []).map((w, i) => `<button class="btn" data-i="${i}" style="--bc:${['#ffe600', '#00e5ff', '#ff2e88'][i]}">${esc(w.toUpperCase())}</button>`).join('')}</div>`;
+        <div class="choices">${(g.choices || []).map((w, i) => `<button class="btn${i === g.houseIdx ? ' house' : ''}" data-i="${i}" style="--bc:${['#ffe600', '#00e5ff', '#ff2e88'][i]}">${esc(w.toUpperCase())}${i === g.houseIdx ? HOUSETAG : ''}</button>`).join('')}</div>`;
       el.querySelector('.choices').onclick = (e) => { const b = e.target.closest('button'); if (b) { input({ k: 'choose', i: +b.dataset.i }); sound.play('select'); } };
       this.el = el; buzz(80);
     },
     update(s) { setTimer(this.el.querySelector('.t'), left(s.game.ends)); },
   };
   if (g.role === 'drawer' && g.sub === 'draw') return drawPad(g);
-  if (g.role === 'guesser' && g.sub === 'draw' && !g.got) return guessPad();
-  if (g.sub === 'reveal') return { build(el) { el.classList.add('center'); el.innerHTML = `<div class="sub">THE WORD WAS</div><div class="hx" style="color:#ffe600;text-shadow:0 0 18px #ffe600">${esc((g.word || '').toUpperCase())}</div><div class="pill">YOUR POINTS THIS GAME ${g.pts}</div>`; rankIn(el.querySelector('.hx')); } };
+  if (g.role === 'guesser' && g.sub === 'draw' && !g.got) return guessPad(g);
+  if (g.sub === 'reveal') return { build(el) { el.classList.add('center'); el.innerHTML = `<div class="sub">THE WORD WAS</div><div class="hx" style="color:#ffe600;text-shadow:0 0 18px #ffe600">${esc((g.word || '').toUpperCase())}</div>${g.house ? HOUSETAG : ''}<div class="pill">YOUR POINTS THIS GAME ${g.pts}</div>`; rankIn(el.querySelector('.hx')); } };
   if (g.role === 'guesser' && g.got) return { build(el) { el.classList.add('center'); el.innerHTML = `<div class="hx" style="color:#b6ff00;text-shadow:0 0 18px #b6ff00">YOU GOT IT!</div><div class="sub">Sit back and watch the others sweat.</div><div class="pill">YOUR POINTS THIS GAME <span class="cu">0</span></div>${emoteBar('HECKLE THE ARTIST')}`; countUp(el.querySelector('.cu'), g.pts, 900); } };
-  return { build(el) { el.classList.add('center'); el.innerHTML = `<div class="hx">${esc(g.drawerName)}</div><div class="sub">is picking a word to draw. Get ready to guess!</div><div class="pill">ROUND ${g.round + 1} OF ${g.rounds}</div>`; } };
+  return { build(el) { el.classList.add('center'); el.innerHTML = `<div class="hx">${esc(g.drawerName)}</div><div class="sub">is picking a word to draw. Get ready to shout!</div><div class="pill">ROUND ${g.round + 1} OF ${g.rounds}</div>`; } };
 }
 function drawPad(g) {
-  let cv, x, col = 0, w = 1, stroke = null, buf = [], timer = 0, sent = 0, strokes = [];
+  let cv, x, col = 0, w = 1, stroke = null, buf = [], timer = 0, sent = 0, strokes = [], armed = null, armT = 0, stripKey = '';
   const W = () => cv.width, H = () => cv.height;
   function flush() {
     if (!stroke || !buf.length) return;
@@ -367,13 +380,24 @@ function drawPad(g) {
     for (let i = i0 + 2; i < p.length; i += 2) x.lineTo(p[i] * W(), p[i + 1] * H()); x.stroke();
   }
   const redraw = () => { x.clearRect(0, 0, W(), H()); for (const s of strokes) line(s, 0); };
+  // Shout it: one tap arms a face ("GOT IT?"), a second tap within 2s awards them. A stray brush of the
+  // thumb while drawing only arms it, and it disarms by itself.
+  function disarm(el) { armed = null; clearTimeout(armT); el.querySelectorAll('.cface.arm').forEach((b) => b.classList.remove('arm')); }
+  function renderStrip(el, list) {
+    const k = list.map((q) => q.id).join('|'); if (k === stripKey) return; stripKey = k;
+    const box = el.querySelector('.cs-faces');
+    if (!list.length) { box.innerHTML = '<div class="cs-none">EVERYONE GOT IT!</div>'; return; }
+    box.innerHTML = list.map((q) => `<button class="cface${q.id === armed ? ' arm' : ''}" data-id="${esc(q.id)}" style="--c:${COLORS[q.color % 16]}"><span class="av">${avatarSVG(q.avatar, COLORS[q.color % 16])}</span><b>${esc(q.name)}</b><i>GOT IT?</i></button>`).join('');
+    if (armed && !list.some((q) => q.id === armed)) armed = null;
+  }
   return {
     build(el) {
-      el.innerHTML = `<div class="row"><div><div class="sub" style="font-size:13px">DRAW THIS</div><div class="h" style="color:#ffe600">${esc((g.word || '').toUpperCase())}</div></div><span class="spacer"></span><span class="pill got"></span><span class="timer t"></span></div>
+      el.classList.add('drawscr');
+      el.innerHTML = `<div class="row"><div><div class="sub" style="font-size:12px">DRAW THIS · NO LETTERS${g.house ? ' · ' + HOUSETAG : ''}</div><div class="h" style="color:#ffe600">${esc((g.word || '').toUpperCase())}</div></div><span class="spacer"></span><span class="pill got"></span><span class="timer t"></span></div>
         <div class="pad"><canvas></canvas></div>
         <div class="pal">${INK.map((c, i) => `<button data-c="${i}" style="background:${i === 9 ? 'repeating-linear-gradient(45deg,#fbf7ea 0 5px,#c9c3b0 5px 10px)' : c}"></button>`).join('')}</div>
         <div class="tools">${BRUSH.map((b, i) => `<button class="sz" data-w="${i}"><i style="width:${6 + i * 6}px;height:${6 + i * 6}px"></i></button>`).join('')}<span class="spacer"></span><button class="btn sm ghost undo">UNDO</button><button class="btn sm ghost clr">CLEAR</button></div>
-        <div class="sub muted" style="font-size:13px;text-align:center">No letters or numbers. Draw it!</div>`;
+        <div class="callstrip"><div class="cs-h"><i>${MEGA()}</i>HEARD IT? TAP WHO SAID IT</div><div class="cs-faces"></div></div>`;
       cv = el.querySelector('canvas'); x = cv.getContext('2d');
       const fit = () => { const r = cv.getBoundingClientRect(); const dpr = Math.min(2, devicePixelRatio || 1); cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); redraw(); };
       requestAnimationFrame(fit); addEventListener('resize', fit); this.fit = fit;
@@ -385,6 +409,18 @@ function drawPad(g) {
         if (b.dataset.w) { w = +b.dataset.w; sel(); }
         else if (b.classList.contains('undo')) { flush(); strokes.pop(); redraw(); input({ k: 'undo' }); }
         else if (b.classList.contains('clr')) { strokes = []; redraw(); input({ k: 'clear' }); }
+      };
+      el.querySelector('.cs-faces').onclick = (e) => {
+        const b = e.target.closest('.cface'); if (!b || b.classList.contains('sent')) return;
+        const id = b.dataset.id, r = b.getBoundingClientRect();
+        if (armed === id) {
+          disarm(el); b.classList.add('sent'); input({ k: 'call', id });
+          fx.burst(r.left + r.width / 2, r.top + r.height / 2, { n: 34, colors: [getComputedStyle(b).getPropertyValue('--c').trim() || '#B6FF00', '#B6FF00', '#fff'], speed: 650 });
+          fx.pop('CALLED IT!', fx.w / 2, r.top - 30, '#B6FF00', 30, 1.1); sound.play('coin'); buzz([30, 30, 90]);
+          return;
+        }
+        disarm(el); armed = id; b.classList.add('arm'); sound.play('pop'); buzz(15);
+        armT = setTimeout(() => disarm(el), 2000);
       };
       const pos = (e) => { const r = cv.getBoundingClientRect(); return [Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), Math.max(0, Math.min(1, (e.clientY - r.top) / r.height))]; };
       cv.addEventListener('pointerdown', (e) => {
@@ -408,21 +444,35 @@ function drawPad(g) {
       setTimer(this.el.querySelector('.t'), left(s.game.ends)); this.el.querySelector('.got').textContent = `${s.game.got} GOT IT`;
       if (this.got != null && s.game.got > this.got) { const pill = this.el.querySelector('.got'); const r = pill.getBoundingClientRect(); fx.pop(`+${s.game.got - this.got} GOT IT!`, fx.w / 2, r.bottom + 40, '#B6FF00', 30); fx.burst(r.left + r.width / 2, r.top + r.height / 2, { n: 18, colors: ['#B6FF00', '#fff'] }); pill.animate([{ transform: 'scale(1.5)' }, { transform: 'none' }], { duration: 400 }); sound.play('ding'); buzz(40); }
       this.got = s.game.got;
+      renderStrip(this.el, s.game.strip || []);
     },
-    exit() { clearInterval(timer); removeEventListener('resize', this.fit); },
+    exit() { clearInterval(timer); clearTimeout(armT); removeEventListener('resize', this.fit); },
   };
 }
-function guessPad() {
+// Guessers: shout it at the room by default; typing is one tap away for loud rooms.
+function guessPad(g) {
   let last = '';
   return {
     build(el) {
-      el.innerHTML = `<div class="row"><span class="pill">GUESS THE DRAWING</span><span class="spacer"></span><span class="timer t"></span></div>
-        <div class="card" style="padding:22px 10px"><div class="lettertiles"></div><div class="sub" style="text-align:center;margin-top:6px">Look at the TV</div></div>
-        <form class="row gf"><input class="t gi" maxlength="32" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" placeholder="YOUR GUESS" enterkeyhint="send"><button class="btn sm" style="font-size:20px;padding:16px">GO</button></form>
-        <div class="fb sub" style="text-align:center;min-height:24px"></div><div class="tried sub muted" style="text-align:center;font-size:14px"></div>`;
+      el.classList.add('shoutscr');
+      el.innerHTML = `<div class="row"><span class="pill">ROUND ${g.round + 1} OF ${g.rounds}</span><span class="spacer"></span><span class="timer t"></span></div>
+        <div class="shout card"><div class="mega">${MEGA()}</div><div class="sh-t">SHOUT YOUR<br>GUESS!</div>
+          <div class="sh-by"><span class="av">${avatarSVG(g.drawerAv | 0, COLORS[(g.drawerCol | 0) % 16])}</span><span><b>${esc(g.drawerName)}</b> is drawing and taps whoever says it first</span></div>
+          <div class="lettertiles"></div><div class="sh-eye"><i>${EYEMARK}</i>EYES ON THE TV</div></div>
+        <div class="typebox"><form class="row gf"><input class="t gi" maxlength="32" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" placeholder="YOUR GUESS" enterkeyhint="send"><button class="btn sm" style="font-size:20px;padding:16px">GO</button></form>
+          <div class="fb sub" style="text-align:center;min-height:24px"></div></div>
+        <button class="btn sm ghost tswap"></button>`;
       const f = el.querySelector('.gf'), i = el.querySelector('.gi');
       f.onsubmit = (e) => { e.preventDefault(); const v = i.value.trim(); if (!v) return; last = v; input({ k: 'guess', text: v }); i.value = ''; sound.play('tap'); };
-      setTimeout(() => i.focus(), 100);
+      const mode = (typing, focus) => {
+        scribbleTyping = typing; el.classList.toggle('typing', typing);
+        el.querySelector('.tswap').textContent = typing ? 'BACK TO SHOUTING' : 'TOO LOUD? TYPE INSTEAD';
+        if (typing && focus) setTimeout(() => i.focus(), 60); else if (!typing) i.blur();
+      };
+      el.querySelector('.tswap').onclick = () => { mode(!scribbleTyping, true); sound.play('select'); };
+      mode(scribbleTyping, false);
+      el.querySelector('.mega').animate([{ transform: 'rotate(-14deg) scale(.6)' }, { transform: 'rotate(8deg) scale(1.15)' }, { transform: 'none' }], { duration: 500, easing: 'cubic-bezier(.2,1.4,.4,1)' });
+      buzz([40, 30, 40]);
       this.el = el;
     },
     update(s) {
@@ -440,6 +490,155 @@ function guessPad() {
     },
   };
 }
+
+// ---- Fake Artist (final Scribble round with 4+ players)
+const tiles = (mask) => [...(mask || '')].map((ch) => (ch === ' ' ? '<i class="sp"></i>' : `<i>${ch === '_' ? '' : esc(ch)}</i>`)).join('');
+const MASKSVG = '<svg viewBox="0 0 120 70"><path d="M8 14 Q60 -4 112 14 Q114 50 86 62 Q70 66 60 52 Q50 66 34 62 Q6 50 8 14 Z" fill="#FF2E88" stroke="#0b0620" stroke-width="5" stroke-linejoin="round"/><ellipse cx="38" cy="30" rx="13" ry="9" fill="#0b0620"/><ellipse cx="82" cy="30" rx="13" ry="9" fill="#0b0620"/><path d="M2 16 L-6 6 M118 16 L126 6" stroke="#FFE600" stroke-width="4" stroke-linecap="round"/></svg>';
+function wordCard(g) {
+  return g.role === 'faker'
+    ? `<div class="fkword faker"><small>YOU DON’T KNOW THE WORD</small><div class="lettertiles">${tiles(g.mask)}</div></div>`
+    : `<div class="fkword"><small>THE SECRET WORD</small><b>${esc((g.word || '').toUpperCase())}</b>${g.house ? HOUSETAG : ''}</div>`;
+}
+function viewFake(s) {
+  const g = s.game, col = meCol();
+  if (g.sub === 'fakeIntro') return {
+    build(el) {
+      el.classList.add('center', 'fkscr');
+      if (g.role === 'faker') {
+        el.classList.add('isfake');
+        el.innerHTML = `<div class="fkmask">${MASKSVG}</div><div class="sub fk-k">SHHH… YOU ARE</div><div class="hx fk-big">THE FAKE<br>ARTIST</div>
+          <div class="sub">Everyone else knows the word. You only know how long it is:</div><div class="lettertiles">${tiles(g.mask)}</div>
+          <div class="sub muted">Watch their lines on the TV and blend in. Keep a straight face.</div>`;
+        flash('#ff2e88', 700); shake(root, 12, 500); sound.play('boom');
+      } else {
+        el.innerHTML = `<div class="sub fk-k">FINAL ROUND · FAKE ARTIST</div>${wordCard(g)}
+          <div class="inkdot" style="--c:${col}"></div><div class="sub">This is your ink. Everyone adds one line to the same drawing.</div>
+          <div class="sub muted">One of you doesn’t know the word. Don’t make it too easy for them, and keep your screen to yourself.</div>`;
+        sound.play('fanfare');
+      }
+      rankIn(el.querySelector('.fk-big, .fkword'));
+    },
+  };
+  if (g.sub === 'strokes' && g.myTurn && !g.done) return fakePad(g);
+  if (g.sub === 'strokes') return {
+    build(el) {
+      el.classList.add('center', 'fkscr');
+      el.innerHTML = `<div class="sub fk-k">FAKE ARTIST</div><div class="hx fk-turn"></div><div class="sub fk-up"></div>${wordCard(g)}<div class="sh-eye"><i>${EYEMARK}</i>WATCH THE LINES ON THE TV</div>`;
+      this.el = el;
+    },
+    update(s2) {
+      const q = s2.game; const t = this.el.querySelector('.fk-turn');
+      const txt = `${q.turnName} ${q.started ? 'IS DRAWING' : 'IS UP'}`;
+      if (t.textContent !== txt) { t.textContent = txt; t.animate([{ transform: 'scale(.7)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 280, easing: 'cubic-bezier(.2,1.5,.4,1)' }); }
+      this.el.querySelector('.fk-up').textContent = q.upIn === 1 ? 'YOU’RE NEXT! GET READY' : q.upIn > 1 ? `Your line in ${q.upIn} turns` : 'You’ve drawn all your lines';
+      this.el.querySelector('.fk-up').classList.toggle('next', q.upIn === 1);
+    },
+  };
+  if (g.sub === 'vote') return {
+    build(el) {
+      el.classList.add('fkscr');
+      el.innerHTML = `<div class="row"><div class="h" style="color:#ff2e88;text-shadow:0 0 14px #ff2e88">WHO’S THE FAKE?</div><span class="spacer"></span><span class="timer t"></span></div>
+        <div class="sub">Argue it out loud, then tap your suspect. You can change your mind.</div>
+        <div class="dgrid fkvote">${(g.cands || []).map((c) => card(c)).join('')}</div>`;
+      el.querySelector('.fkvote').onclick = (e) => {
+        const b = e.target.closest('.dcard'); if (!b) return;
+        input({ k: 'vote', id: b.dataset.id }); sound.play('stamp'); buzz([30, 30, 80]);
+        el.querySelectorAll('.dcard').forEach((d) => d.classList.toggle('voted', d === b));
+        const r = b.getBoundingClientRect(); fx.burst(r.left + r.width / 2, r.top + r.height / 2, { n: 30, colors: ['#FF2E88', '#fff', '#FFE600'], speed: 600 });
+      };
+      el.querySelectorAll('.dcard').forEach((c, i) => c.animate([{ transform: 'scale(0) rotate(-12deg)' }, { transform: 'scale(1.1)' }, { transform: 'none' }], { duration: 400, delay: i * 40, easing: 'ease-out', fill: 'backwards' }));
+      this.el = el; buzz([60, 40, 60]);
+    },
+    update(s2) {
+      setTimer(this.el.querySelector('.t'), left(s2.game.ends));
+      const v = s2.game.myVote; this.el.querySelectorAll('.dcard').forEach((d) => d.classList.toggle('voted', d.dataset.id === v));
+    },
+  };
+  // fakeReveal stages
+  const st = g.stage;
+  if (st === 'guess' && g.role === 'faker' && g.options) return {
+    build(el) {
+      el.classList.add('fkscr', 'isfake');
+      el.innerHTML = `<div class="row"><div class="h" style="color:#ffe600">CAUGHT! LAST CHANCE</div><span class="spacer"></span><span class="timer t"></span></div>
+        <div class="sub">Pick the secret word and you still score.</div><div class="lettertiles">${tiles(g.mask)}</div>
+        <div class="choices fkopts">${g.options.map((w, i) => `<button class="btn" data-i="${i}" style="--bc:${['#ffe600', '#00e5ff', '#ff2e88', '#b6ff00'][i]}">${esc(w.toUpperCase())}</button>`).join('')}</div>`;
+      el.querySelector('.fkopts').onclick = (e) => { const b = e.target.closest('button'); if (!b || this.done) return; this.done = true; input({ k: 'fpick', i: +b.dataset.i }); b.classList.add('picked'); sound.play('stamp'); buzz(60); };
+      this.el = el; flash('#ffe600', 500); buzz([100, 50, 100]);
+    },
+    update(s2) { setTimer(this.el.querySelector('.t'), left(s2.game.ends)); },
+  };
+  return {
+    build(el) {
+      el.classList.add('center', 'fkscr');
+      let html = '';
+      if (st === 'drum') html = `<div class="sub fk-k">THE ROOM HAS VOTED</div><div class="hx fk-drum">DRUMROLL…</div><div class="sh-eye"><i>${EYEMARK}</i>EYES ON THE TV</div>`;
+      else if (st === 'accused') html = g.tie ? `<div class="sub fk-k">THE ROOM COULDN’T AGREE</div><div class="hx fk-big">IT’S A TIE!</div><div class="sub">A split vote catches nobody.</div>`
+        : g.accused ? `<div class="sub fk-k">THE ROOM POINTS AT</div><div class="hx fk-big">${esc(g.accused)}</div>${g.accusedMe ? '<div class="pill fk-you">THAT’S YOU!</div>' : ''}` : `<div class="hx fk-big">NO VOTES!</div>`;
+      else if (st === 'unmask' || st === 'guess') html = `<div class="sub fk-k">THE FAKE ARTIST WAS</div><div class="hx fk-big">${esc(g.fakerName)}</div><div class="pill ${g.caught ? 'fk-caught' : 'fk-free'}">${g.caught ? 'CAUGHT!' : 'GOT AWAY!'}</div>${st === 'guess' ? `<div class="sub">Can they guess the word? Watch the TV.</div>` : ''}`;
+      else if (st === 'done') {
+        const line = g.outcome === 'escaped' ? `${esc(g.fakerName)} fooled the room` : g.outcome === 'guessed' ? `${esc(g.fakerName)} guessed the word anyway` : `${esc(g.fakerName)} is busted`;
+        html = `<div class="sub fk-k">THE WORD WAS</div><div class="hx" style="color:#ffe600;text-shadow:0 0 18px #ffe600">${esc((g.word || '').toUpperCase())}</div>${g.house ? HOUSETAG : ''}<div class="sub">${line}</div><div class="pill">${g.won ? `+${g.won} FOR YOU` : 'NO FAKE ARTIST POINTS FOR YOU'}</div>${emoteBar('REACT')}`;
+      }
+      el.innerHTML = html;
+      const big = el.querySelector('.fk-big, .hx'); if (big) rankIn(big);
+      if (st === 'unmask') { if (g.role === 'faker') { flash(g.caught ? '#ff4d4d' : '#b6ff00', 600); buzz(g.caught ? 300 : [50, 40, 50, 40, 120]); } }
+    },
+  };
+}
+// One continuous neon line on top of everyone else's: finger down, draw, lift. Eight seconds tops.
+function fakePad(g) {
+  let cv, x, strokes = [], mine = null, buf = [], timer = 0, stopT = 0, used = false, el;
+  const ink = (c) => COLORS[(c | 0) % 16];
+  const W = () => cv.width, H = () => cv.height;
+  function line(s, from) {
+    const p = s.pts, lw = Math.max(3, 0.016 * W());
+    x.strokeStyle = x.fillStyle = ink(s.c); x.lineWidth = lw; x.lineCap = 'round'; x.lineJoin = 'round'; x.shadowColor = ink(s.c); x.shadowBlur = lw * 1.2;
+    if (p.length === 2) { x.beginPath(); x.arc(p[0] * W(), p[1] * H(), lw / 2, 0, 7); x.fill(); return; }
+    const i0 = Math.max(0, from - 2); x.beginPath(); x.moveTo(p[i0] * W(), p[i0 + 1] * H());
+    for (let i = i0 + 2; i < p.length; i += 2) x.lineTo(p[i] * W(), p[i + 1] * H()); x.stroke();
+  }
+  const redraw = () => { if (!x) return; x.clearRect(0, 0, W(), H()); for (const s of strokes) line(s, 0); if (mine) line(mine, 0); };
+  function flush() { if (!buf.length) return; input({ k: 'fpts', pts: buf.map((v) => Math.round(v * 1000) / 1000) }); buf = []; }
+  function finish() {
+    if (!mine || el.classList.contains('lifted')) return;
+    flush(); clearInterval(timer); clearTimeout(stopT); input({ k: 'fend' });
+    el.classList.add('lifted'); el.querySelector('.fhint').textContent = 'LOCKED IN!';
+  }
+  return {
+    build(e) {
+      el = e; el.classList.add('fkscr', 'fkdraw');
+      el.innerHTML = `<div class="row"><div><div class="sub" style="font-size:12px">YOUR LINE${g.role === 'faker' ? ' · BLUFF IT' : ''}</div><div class="h" style="color:${meCol()};text-shadow:0 0 12px ${meCol()}">${g.role === 'faker' ? 'FAKE IT!' : esc((g.word || '').toUpperCase())}</div></div><span class="spacer"></span><span class="timer t"></span></div>
+        <div class="pad fpad"><canvas></canvas><div class="fhint">ONE LINE · FINGER DOWN, DRAW, LIFT</div></div>
+        ${wordCard(g)}`;
+      cv = el.querySelector('canvas'); x = cv.getContext('2d');
+      const fit = () => { const r = cv.getBoundingClientRect(); const dpr = Math.min(2, devicePixelRatio || 1); cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); redraw(); };
+      requestAnimationFrame(fit); addEventListener('resize', fit); this.fit = fit;
+      input({ k: 'fsync' });
+      const pos = (ev) => { const r = cv.getBoundingClientRect(); return [Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width)), Math.max(0, Math.min(1, (ev.clientY - r.top) / r.height))]; };
+      cv.addEventListener('pointerdown', (ev) => {
+        ev.preventDefault(); if (used) return; used = true;
+        cv.setPointerCapture(ev.pointerId);
+        mine = { c: S.me.color, pts: [] };
+        const [a, b] = pos(ev); mine.pts.push(a, b); buf.push(a, b); line(mine, 0);
+        el.classList.add('drawing'); el.querySelector('.fhint').textContent = 'DRAWING… LIFT TO FINISH';
+        timer = setInterval(flush, 45); stopT = setTimeout(finish, 7800); buzz(20);
+      });
+      cv.addEventListener('pointermove', (ev) => {
+        if (!mine || el.classList.contains('lifted')) return; ev.preventDefault();
+        const evs = ev.getCoalescedEvents ? ev.getCoalescedEvents() : [ev];
+        const from = mine.pts.length;
+        for (const q of evs) { const [a, b] = pos(q); const n = mine.pts.length; if (n >= 2 && Math.hypot(a - mine.pts[n - 2], b - mine.pts[n - 1]) < 0.003) continue; if (mine.pts.length < 3800) { mine.pts.push(a, b); buf.push(a, b); } }
+        if (mine.pts.length > from) line(mine, from);
+      });
+      cv.addEventListener('pointerup', finish); cv.addEventListener('pointercancel', finish); cv.addEventListener('lostpointercapture', finish);
+      fx.pop('YOUR LINE!', fx.w / 2, fx.h * 0.3, meCol(), 48, 1.1); sound.play('go');
+    },
+    update(s2) { setTimer(el.querySelector('.t'), left(s2.game.ends)); },
+    event(m) { if (m.t === 'g' && m.k === 'fsync' && Array.isArray(m.strokes)) { strokes = m.strokes.filter((q) => q && q.turn !== s2turn(g)); redraw(); } },
+    exit() { clearInterval(timer); clearTimeout(stopT); removeEventListener('resize', this.fit); },
+  };
+}
+const s2turn = (g) => +(String(g.vk || '').slice(2)) || 0;
 
 // ------------------------------------------------------------ mash juice (Tug + Zoomies)
 const HEAT = [[0, 'COLD', '#7f8cff'], [4, 'WARM', '#00E5FF'], [7, 'HOT', '#FFE600'], [10, 'ON FIRE', '#FF8A00'], [13, 'NUCLEAR', '#FF2020']];

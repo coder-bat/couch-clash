@@ -7,9 +7,9 @@ const W = 1920, H = 1080;
 export default function zoomies(ctx) {
   let el, x, scene, st = {}, lastSub = '', lastJumpSnd = 0;
   // drumroll as the podium steps rise, then fanfare; holds off while a photo-finish replay plays
-  function podiumSound() {
+  function podiumSound(tries = 0) {
     if (lastSub !== 'raceEnd') return;
-    if (scene.replay) { setTimeout(podiumSound, 150); return; }
+    if (scene.replay && tries < 70) { setTimeout(() => podiumSound(tries + 1), 150); return; }
     ctx.sound.play('drumroll');
     setTimeout(() => { if (lastSub === 'raceEnd') { ctx.sound.play('fanfare'); ctx.sound.play('cheer'); } }, 2000);
   }
@@ -55,6 +55,6 @@ export default function zoomies(ctx) {
       else if (m.k === 'finish') { if (m.place === 1) { ctx.sound.play('fanfare'); ctx.sound.play('bark'); } else ctx.sound.play('finish'); }
     },
     render(dt) { if (x && scene) scene.render(x, dt); },
-    exit() { ctx.bg.speed = 1; },
+    exit() { ctx.bg.speed = 1; lastSub = ''; },
   };
 }

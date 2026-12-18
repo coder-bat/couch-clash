@@ -24,7 +24,7 @@ export function onEv(ctx, m) {
     if (comeback) hype(ctx, `COMEBACK!<small>${esc(tm?.name || '')} FROM THE BRINK</small>`, tm?.color || '#ffe600', 900);
   } else if (id === 'zoomies' && m.k === 'finish') {
     finishes.push(m.time);
-    if (m.place === 2 && finishes[0] != null && m.time - finishes[0] <= 0.3) hype(ctx, `PHOTO FINISH!<small>${(m.time - finishes[0]).toFixed(1)}s IN IT</small>`, '#ffe600', 700);
+    if (m.place === 2 && m.photo && finishes[0] != null) hype(ctx, `PHOTO FINISH!<small>${(m.time - finishes[0]).toFixed(1)}s IN IT</small>`, '#ffe600', 700);
   } else if (id === 'boom' && m.k === 'pass') {
     const b = (s.game?.bombs || []).find((q) => q.id === m.bomb);
     if (b && b.danger) hype(ctx, `CLOSE CALL!<small>${esc(ctx.P(m.from)?.name || '')} SAID “${esc(String(m.answer || '').toUpperCase())}” JUST IN TIME</small>`, '#ff8a00', 150);

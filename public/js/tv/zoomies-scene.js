@@ -132,7 +132,9 @@ export class ZoomiesScene {
       // neck and neck for the win: play the last moment back in slow motion
       if (m.place === 2 && m.photo && this.firstFin != null && !this.replay && this.hist.length > 10) {
         const t2 = this.o.perf();
-        this.replay = { start: t2 + 700, from: t2 - 1500, to: t2 + 300, rate: 0.3, ids: [this.firstId, m.id] };
+        // never cover a squirrel freeze that's still on: wait for it to end
+        const q = this.sqv, sqEnd = q ? q.t0 + (q.warn + q.dur) * 1000 + 300 : 0;
+        this.replay = { start: Math.max(t2 + 700, sqEnd), from: t2 - 1500, to: t2 + 300, rate: 0.3, ids: [this.firstId, m.id] };
       }
     }
   }

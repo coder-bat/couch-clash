@@ -287,7 +287,7 @@ export function final(ctx) {
         <div class="champ">${esc(champ?.name || '')}${champ && champ.series > 1 ? `<small>${champ.series} NIGHTS WON ${STARS(champ.series)}</small>` : ''}</div>
         <div class="podium" style="left:550px;top:230px;height:640px">${podiumHTML(ctx, board)}</div>
         <div class="others">${board.slice(3).map((b, i) => { const p = ctx.P(b.id); return `<div style="animation:slideUp .5s ${2.4 + i * 0.06}s both"><span style="color:#8f7fd0">${i + 4}</span><span class="av">${ctx.av(p)}</span>${esc(p?.name)} <span style="color:var(--yellow)">${b.score}</span></div>`; }).join('')}</div>
-        <div class="foot-hint" style="bottom:auto;top:232px;font-size:22px;opacity:.8">Host can tap RUN IT BACK · night ${(s.night || 1) + 1} gives everyone else a ${s.headStart || 100} point head start</div></div>`);
+        <div class="foot-hint" style="bottom:112px;font-size:22px;opacity:.85">Host can tap RUN IT BACK · night ${(s.night || 1) + 1} gives everyone else a ${s.headStart || 100} point head start</div></div>`);
       root.appendChild(el);
       ctx.sound.play('drumroll');
       setTimeout(() => { ctx.sound.play('fanfare'); ctx.sound.play('cheer'); ctx.fx.confetti(240); ctx.fx.shake(14, 0.5); }, 1800);

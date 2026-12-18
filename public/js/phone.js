@@ -1782,7 +1782,7 @@ function viewFreeze(s) {
       el.classList.add(`fz-${g.sub}`); if (judge(g)) el.classList.add('fz-judge'); if (g.poseoff) el.classList.add('fz-poseoff');
       el.innerHTML = this.html(g);
       timer = el.querySelector('.fz-timer i');
-      const tick = () => { if (!el) return; const g2 = G(S || s); if (timer && g2.ends) { const tot = g2.sub === 'vote' ? 10 : g2.sub === 'freeze' ? 5 : 8; timer.style.transform = `scaleX(${Math.min(1, fzLeft(g2) / tot)})`; } raf = requestAnimationFrame(tick); };
+      const tick = () => { if (!el) return; const g2 = G(S || s); if (timer && g2.ends) { const tot = g2.sub === 'vote' ? 10 : g2.sub === 'freeze' ? 5 : g2.sub === 'ready' ? 14 : 8; timer.style.transform = `scaleX(${Math.min(1, fzLeft(g2) / tot)})`; } raf = requestAnimationFrame(tick); };
       tick();
       el.querySelectorAll('.fz-pick').forEach((b, i) => b.animate([{ transform: 'scale(0)' }, { transform: 'scale(1.08)' }, { transform: 'none' }], { duration: 280, delay: i * 35, fill: 'backwards', easing: 'cubic-bezier(.2,1.4,.4,1)' }));
       el.addEventListener('pointerdown', (ev) => {

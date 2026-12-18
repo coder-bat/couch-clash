@@ -7,6 +7,7 @@ const path = require('path');
 const os = require('os');
 const { handleUpgrade } = require('./lib/ws');
 const { BotBrain, BOT_NAMES } = require('./lib/bots');
+const { stem } = require('./lib/content');
 const GAMES = {
   scribble: require('./lib/games/scribble'),
   tug: require('./lib/games/tug'),
@@ -227,7 +228,7 @@ class Room {
     this.dirty = true;
     this.sendTv({ t: 'ev', k: 'phase', phase: 'play' });
   }
-  stopGame() { this.game = null; }
+  stopGame() { if (this.game) this.game.over = true; this.game = null; }
   gameOver({ awards, rows, ...extra }) {
     const prev = {};
     for (const p of this.players.values()) prev[p.id] = p.score;
@@ -321,12 +322,13 @@ class Room {
     const reply = (ok, why) => this.sendPhone(p.id, { t: 'ev', k: 'house', ok, why: why || '', kind, mine: (p.house || {})[kind] || 0, max: HOUSE_PER_PLAYER });
     if (this.phase !== 'lobby' && this.phase !== 'select') return reply(false, 'closed');
     const now = Date.now();
-    if (now - (p.lastHouse || 0) < 1200) return reply(false, 'slow');
+    if (now - (p.lastHouse || 0) < 700) return reply(false, 'slow');
     p.lastHouse = now;
     const { key, len } = HOUSE[kind];
     let text = cleanHouse(m.text, len);
     if (kind === 'word') text = text.toLowerCase();
     if (text.replace(/[^\p{L}\p{N}]/gu, '').length < 2) return reply(false, 'short');
+    if (kind === 'word' && stem(text).length < 2) return reply(false, 'letters'); // Scribble matches guesses on a to z and digits
     p.house = p.house || { word: 0, cat: 0 };
     if (p.house[kind] >= HOUSE_PER_PLAYER) return reply(false, 'mine');
     const list = this.house[key];
@@ -414,11 +416,12 @@ class Room {
     if (this.phase === 'court') {
       const d = this.phaseData, v = d.verdict;
       const mineV = this.court ? this.court.votes.get(p.id) : null;
+      const voters = this.courtVoters();
       const face = (id) => { const q = this.players.get(id); return q ? { id: q.id, name: q.name, avatar: q.avatar, color: q.color } : null; };
       data.court = {
         q: d.q, title: d.title, step: d.step, game: d.game, bonus: d.bonus,
         cands: (d.cands || []).filter((id) => id !== p.id).map(face).filter(Boolean),
-        voted: mineV || null, votedN: (d.voted || []).length, of: this.courtVoters().length,
+        voted: mineV || null, votedN: (d.voted || []).filter((id) => voters.some((q) => q.id === id)).length, of: voters.length,
         verdict: v ? { mine: v.ids.includes(p.id), who: v.ids.map(face).filter(Boolean), pts: v.pts, hung: v.hung, none: v.none, myVotes: v.votes[p.id] || 0 } : null,
       };
     }

@@ -334,7 +334,7 @@ export function court(ctx) {
     el.querySelector('.gav')?.animate([{ transform: 'rotate(-10deg)' }, { transform: 'rotate(-48deg)' }, { transform: 'rotate(-10deg)' }], { duration: 260, easing: 'ease-in-out' });
   }
   function counter(s) {
-    const d = s.data, n = (d.voted || []).length, of = el.querySelectorAll('.juror').length;
+    const d = s.data, of = el.querySelectorAll('.juror').length, n = (d.voted || []).filter((id) => el.querySelector(`.juror[data-id="${CSS.escape(id)}"]`)).length;
     el.querySelector('.jcount').textContent = `${n}/${of} VOTED`;
   }
   function reveal(s, quick) {

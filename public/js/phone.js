@@ -32,6 +32,7 @@ function onMsg(m) {
   if (m.t === 'err') { joined = false; wantJoin = false; err = m.k === 'code' ? 'That code doesn’t match the TV. Check the letters on screen.' : m.k === 'full' ? 'This room is full (16 players).' : 'Couldn’t join.'; S = null; render(); return; }
   if (m.t === 'state') {
     const first = !joined; S = m.s; joined = true;
+    if (S.phase !== 'play') scribbleTyping = false; // typing mode lasts one game
     if (first) { store.set('code', prof.code); store.set('name', S.me.name); store.set('avatar', S.me.avatar); if (S.phase === 'lobby') setTimeout(() => { fx.confetti(70); fx.pop('YOU’RE IN!', fx.w / 2, fx.h * 0.3, '#B6FF00', 44); sound.play('join'); buzz([30, 40, 30]); }, 60); }
     document.body.style.setProperty('--me', COLORS[S.me.color % 16]);
     document.body.style.setProperty('--me2', COLORS[S.me.color % 16] + '55');
@@ -1036,7 +1037,7 @@ function viewBoomAim(s) {
 const GAVEL = '<svg class="gavel" viewBox="0 0 100 100"><rect x="10" y="80" width="50" height="13" rx="6" fill="#A259FF" stroke="#140a2e" stroke-width="5"/><g transform="rotate(-38 50 46)"><rect x="45" y="44" width="11" height="48" rx="5" fill="#C8874A" stroke="#140a2e" stroke-width="5"/><rect x="20" y="20" width="60" height="28" rx="9" fill="#FFB000" stroke="#140a2e" stroke-width="5"/><rect x="13" y="15" width="13" height="38" rx="6" fill="#FFE08A" stroke="#140a2e" stroke-width="5"/><rect x="74" y="15" width="13" height="38" rx="6" fill="#FFE08A" stroke="#140a2e" stroke-width="5"/><path d="M32 27 L58 27" stroke="#fff6" stroke-width="5" stroke-linecap="round"/></g></svg>';
 const SCISSORS = '<svg class="scis" viewBox="0 0 100 100" fill="none" stroke-linecap="round"><path d="M48 46 L95 20" stroke="#140a2e" stroke-width="15"/><path d="M48 54 L95 80" stroke="#140a2e" stroke-width="15"/><path d="M48 46 L95 20" stroke="#E8F4FF" stroke-width="8"/><path d="M48 54 L95 80" stroke="#E8F4FF" stroke-width="8"/><path d="M33 38 L55 57 M33 62 L55 43" stroke="#FF2E88" stroke-width="9"/><circle cx="22" cy="29" r="14" stroke="#FF2E88" stroke-width="9"/><circle cx="22" cy="71" r="14" stroke="#FF2E88" stroke-width="9"/><circle cx="50" cy="50" r="5" fill="#FFE600"/></svg>';
 const BOOM_MEGA = '<svg class="mega" viewBox="0 0 100 100"><path d="M14 40 L46 26 L46 74 L14 60 Z" fill="#FFE600" stroke="#140a2e" stroke-width="6" stroke-linejoin="round"/><path d="M46 26 L82 10 L82 90 L46 74 Z" fill="#FF8A00" stroke="#140a2e" stroke-width="6" stroke-linejoin="round"/><path d="M22 62 L28 84 L40 84 L36 66" fill="#FFE600" stroke="#140a2e" stroke-width="6" stroke-linejoin="round"/><path d="M90 30 Q98 50 90 70" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round"><animate attributeName="opacity" values="1;.2;1" dur=".6s" repeatCount="indefinite"/></path></svg>';
-const htag = (on) => (on ? '<span class="htag">HOUSE</span>' : '');
+const htag = (on) => (on ? '<span class="bhtag">HOUSE</span>' : '');
 function stampPhone(text, col, sub = '') {
   const d = document.createElement('div'); d.className = 'pstamp'; d.style.setProperty('--sc', col);
   d.innerHTML = `${sub ? `<small>${esc(sub)}</small>` : ''}${esc(text)}`;
@@ -1247,14 +1248,14 @@ function viewBoom(s) {
 // Players drop secret words into the room's jar: things to draw (Scribble) or bomb categories (Tick Tick Boom).
 // Collapsed by default so it never gets in the way of joining or the host's start button.
 let houseOpen = false, houseKind = 'word';
-const HOUSE_WHY = { dupe: 'Someone already put that one in!', mine: 'That’s your five. Legend.', full: 'The jar is full to the brim!', slow: 'Easy! One at a time.', short: 'A little longer?', closed: 'The jar closes once the games start.' };
+const HOUSE_WHY = { dupe: 'Someone already put that one in!', mine: 'That’s your five. Legend.', full: 'The jar is full to the brim!', slow: 'Easy! One at a time.', short: 'A little longer?', letters: 'Secret words need A to Z letters so guesses can match.', closed: 'The jar closes once the games start.' };
 const HOUSE_KIND = {
   word: { label: 'A THING TO DRAW', len: 24, ph: 'E.G. NAN’S CAT', note: 'Secret! It might turn up in Scribble.' },
   cat: { label: 'A BOMB CATEGORY', len: 28, ph: 'E.G. THINGS IN DAVE’S CAR', note: 'Secret! It might turn up in Tick Tick Boom.' },
 };
 function housePanel(box) {
   if (!box) return null;
-  box.innerHTML = `<div class="house${houseOpen ? ' open' : ''}">
+  box.innerHTML = `<div class="hpanel${houseOpen ? ' open' : ''}">
     <button class="hhead" type="button"><span class="hjar"></span><b>ADD A HOUSE WORD</b><span class="hcount"></span><i class="chev"></i></button>
     <div class="hbody">
       <div class="htabs">${Object.entries(HOUSE_KIND).map(([k, v]) => `<button type="button" data-k="${k}" class="${k === houseKind ? 'on' : ''}">${v.label}</button>`).join('')}</div>

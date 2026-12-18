@@ -87,10 +87,10 @@ document.addEventListener('pointerdown', (e) => {
 let emoteAt = 0;
 document.addEventListener('click', (e) => {
   const b = e.target.closest('.emotes button'); if (!b) return;
-  const now = Date.now(); if (now - emoteAt < 600) return; emoteAt = now;
+  const now = Date.now(); if (now - emoteAt < 900) return; emoteAt = now;
   const i = +b.dataset.e; send({ t: 'emote', e: i }); sound.play('pop');
   const r = b.getBoundingClientRect(); fx.pop(EMOTES[i][0], r.left + r.width / 2, r.top - 10, EMOTES[i][1], 26, 0.9);
-  const all = b.parentElement.querySelectorAll('button'); all.forEach((x) => x.classList.add('cool')); setTimeout(() => all.forEach((x) => x.classList.remove('cool')), 600);
+  const all = b.parentElement.querySelectorAll('button'); all.forEach((x) => x.classList.add('cool')); setTimeout(() => all.forEach((x) => x.classList.remove('cool')), 900);
 });
 const emoteBar = (label = 'SHOUT AT THE TV') => `<div class="elabel">${label}</div><div class="emotes">${EMOTES.map(([w, c], i) => `<button data-e="${i}" style="--c:${c}">${w}</button>`).join('')}</div>`;
 // The night's leader wears the crown; everyone else sees what beating them is worth.
@@ -323,7 +323,7 @@ function viewFinal() {
         <div class="me"><span class="av">${avatarSVG(s.me.avatar, COLORS[s.me.color % 16])}</span></div>
         <div class="bigrank">${ord(d.rank)}</div>${medal(d.rank)}<div class="hx"><span class="cu">0</span> PTS</div>
         <div class="nightline"><b>NIGHT ${d.night || 1}</b>${stars(d.series)}<span>${d.series ? `${d.series} night${d.series > 1 ? 's' : ''} won` : 'No nights won yet'}</span></div>
-        ${s.isHost ? `<button class="btn again">RUN IT BACK</button><div class="sub muted" style="font-size:14px">Series wins are kept. Everyone but the champ starts the next night with a ${100} point head start.</div><button class="btn ghost lob">BACK TO LOBBY</button>` : '<div class="sub muted">The host can run it back. Series wins carry over.</div>'}${emoteBar('SAY SOMETHING')}`;
+        ${s.isHost ? `<button class="btn again">RUN IT BACK</button><div class="sub muted" style="font-size:14px">Series wins are kept. Everyone but the champ starts the next night with a ${s.data.headStart || 100} point head start.</div><button class="btn ghost lob">BACK TO LOBBY</button>` : '<div class="sub muted">The host can run it back. Series wins carry over.</div>'}${emoteBar('SAY SOMETHING')}`;
       const a = el.querySelector('.again'); if (a) { a.onclick = () => host('again'); el.querySelector('.lob').onclick = () => host('lobby'); }
       rankIn(el.querySelector('.bigrank')); countUp(el.querySelector('.cu'), s.me.score, 1800);
       celebrate(d.rank);
@@ -645,6 +645,7 @@ function viewBoomAim(s) {
       el.style.justifyContent = 'center';
       el.onclick = (e) => {
         const b = e.target.closest('.thr'); if (!b || this.done) return; this.done = true;
+        setTimeout(() => { if (this.el?.isConnected) { this.done = false; this.el.querySelectorAll('.chosen').forEach((c) => c.classList.remove('chosen')); } }, 700); // throw refused (target just got the other bomb): let them pick again
         input({ k: 'throw', to: b.dataset.id }); b.classList.add('chosen'); buzz(40);
         const r = b.getBoundingClientRect(); fx.burst(r.left + r.width / 2, r.top + r.height / 2, { n: 30, colors: ['#FFB000', '#FF2E88', '#fff'], speed: 700 });
       };

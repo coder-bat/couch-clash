@@ -2,8 +2,8 @@
 const INK = '#140a2e';
 
 // The night's leader wears this. Gold, three gems, a little shine.
-export const CROWN_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 90"><defs><linearGradient id="cg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff6a8"/><stop offset=".45" stop-color="#ffd400"/><stop offset="1" stop-color="#ff9f1a"/></linearGradient></defs>
-<path d="M14 76 L8 22 L36 46 L60 8 L84 46 L112 22 L106 76 Z" fill="url(#cg)" stroke="${INK}" stroke-width="6" stroke-linejoin="round"/>
+export const CROWN_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 90"><defs><linearGradient id="ccCrownGold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff6a8"/><stop offset=".45" stop-color="#ffd400"/><stop offset="1" stop-color="#ff9f1a"/></linearGradient></defs>
+<path d="M14 76 L8 22 L36 46 L60 8 L84 46 L112 22 L106 76 Z" fill="url(#ccCrownGold)" stroke="${INK}" stroke-width="6" stroke-linejoin="round"/>
 <rect x="12" y="68" width="96" height="16" rx="6" fill="#ffb800" stroke="${INK}" stroke-width="6"/>
 <circle cx="60" cy="56" r="9" fill="#ff2e88" stroke="${INK}" stroke-width="4"/><circle cx="32" cy="60" r="6" fill="#00e5ff" stroke="${INK}" stroke-width="4"/><circle cx="88" cy="60" r="6" fill="#b6ff00" stroke="${INK}" stroke-width="4"/>
 <circle cx="8" cy="20" r="6" fill="#fff6a8" stroke="${INK}" stroke-width="4"/><circle cx="60" cy="7" r="7" fill="#fff6a8" stroke="${INK}" stroke-width="4"/><circle cx="112" cy="20" r="6" fill="#fff6a8" stroke="${INK}" stroke-width="4"/>

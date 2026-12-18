@@ -100,7 +100,7 @@ export default function tug(ctx) {
     p = lerp(p, pT, 1 - Math.exp(-dt * 12));
     const g = st; if (!g.teams) return;
     x.setTransform(1, 0, 0, 1, 0, 0); x.shadowBlur = 0; x.globalAlpha = 1; x.clearRect(0, 0, W, H);
-    if (g.sub === 'draft') { ctx.setRing(dr?.querySelector('.dside.on .ring'), g.draft?.ends, 8); return; }
+    if (g.sub === 'draft') { ctx.setRing(dr?.querySelector('.dside.on .ring'), g.draft?.ends, 10); return; }
     // arena floor
     const fl = x.createLinearGradient(0, RY - 40, 0, H);
     fl.addColorStop(0, 'rgba(10,4,30,.0)'); fl.addColorStop(0.25, 'rgba(10,4,30,.75)'); fl.addColorStop(1, 'rgba(5,2,16,.95)');

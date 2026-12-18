@@ -4,6 +4,8 @@ import { REACTS } from '../common/meta.js';
 import { THEMES } from './shell.js';
 import { drawCrown } from '../common/crown.js';
 
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
 const W = 1920, H = 1080, CX = 960, CY = 600, RX = 720, RY = 330;
 export default function boom(ctx) {
   let el, x, st = {}, seats = [], bombs = new Map(), bubbles = [], t = 0, lastSub = '', lastSec = -1, tickT = 0, deadAt = new Map(), flash = 0;
@@ -142,7 +144,7 @@ export default function boom(ctx) {
         ctx.sound.play('whoosh');
         if (m.revenge) {
           bubble(m.from, 'RIGHT BACK AT YOU!', '#ff3c78', 1.6);
-          ctx.banner(`REVENGE!<small>${(p?.name || '').toUpperCase()} → ${(q?.name || '').toUpperCase()}</small>`, '#ff3c78', { size: 130, top: 330 });
+          ctx.banner(`REVENGE!<small>${esc((p?.name || '').toUpperCase())} → ${esc((q?.name || '').toUpperCase())}</small>`, '#ff3c78', { size: 130, top: 330 });
           ctx.fx.shake(14, 0.3); setTimeout(() => ctx.sound.play('crowd'), 250);
         } else bubble(m.from, `→ ${(q?.name || '').toUpperCase().slice(0, 10)}`, ctx.col(p), 1.1);
       } else if (m.k === 'nope') { bubble(m.id, '✗', '#ff4d4d', 0.7); }

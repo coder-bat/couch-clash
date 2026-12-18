@@ -220,7 +220,8 @@ class Room {
   }
   claimBounty(crowned, rows) {
     if (!crowned || rows.length < 3 || !rows.some((r) => r.id === crowned)) return null;
-    const top = rows[0];
+    const top = rows[0], mine = rows.find((r) => r.id === crowned);
+    if (top && mine && top.team != null && top.team === mine.team) return null; // no stealing from your own teammate
     if (!top || top.id === crowned || top.pts <= (rows.find((r) => r.id === crowned) || {}).pts) return null;
     const from = this.players.get(crowned), to = this.players.get(top.id);
     if (!from || !to) return null;
@@ -241,7 +242,8 @@ class Room {
   toFinal() {
     const board = this.board();
     const champ = board[0] && board[0].score > 0 ? this.players.get(board[0].id) : null;
-    if (champ && this.phase !== 'final') { champ.series = (champ.series || 0) + 1; this.lastChamp = champ.id; }
+    // Count each night's win once, even if the host goes back to the lobby and crowns again.
+    if (this.crownedNight !== this.night) { this.crownedNight = this.night; if (champ) champ.series = (champ.series || 0) + 1; this.lastChamp = champ ? champ.id : null; }
     this.setPhase('final', 0, { board, night: this.night, champ: champ ? champ.id : null });
   }
   // Run it back: a new night with the series tally kept and a head start for everyone but the champ.
@@ -298,7 +300,7 @@ class Room {
     if (this.phase === 'results') { const rows = this.phaseData.rows || []; const i = rows.findIndex((r) => r.id === p.id); data.game = this.phaseData.game; data.mine = rows[i] || null; data.rank = i + 1; data.of = rows.length; data.headline = this.phaseData.headline || ''; }
     if (this.phase === 'results' && this.phaseData.bounty) { const bt = this.phaseData.bounty; data.bounty = { pts: bt.pts, mine: bt.to === p.id ? 1 : bt.from === p.id ? -1 : 0, from: (this.players.get(bt.from) || {}).name, to: (this.players.get(bt.to) || {}).name }; }
     if (this.phase === 'scoreboard' || this.phase === 'final') { const b = this.phaseData.board || this.board(); data.rank = b.findIndex((r) => r.id === p.id) + 1; data.of = b.length; data.leader = b[0] ? (this.players.get(b[0].id) || {}).name : ''; }
-    if (this.phase === 'final') { data.night = this.night; data.series = p.series || 0; data.champ = this.phaseData.champ === p.id; }
+    if (this.phase === 'final') { data.headStart = HEAD_START; data.night = this.night; data.series = p.series || 0; data.champ = this.phaseData.champ === p.id; }
     const crown = this._crown ? this.players.get(this._crown) : null;
     data.crown = crown ? { me: crown.id === p.id, name: crown.name, bounty: Math.min(BOUNTY, crown.score) } : null;
     return {

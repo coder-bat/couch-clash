@@ -329,3 +329,6 @@ body.fast #floor { animation-duration: .35s; opacity: .7; }
 .fk-you { background: #ff2e88; color: #fff; font-size: 18px; animation: pulse .5s ease-in-out infinite; }
 .fk-caught { background: #ff4d4d; color: #fff; font-size: 20px; }
 .fk-free { background: #b6ff00; color: #0b0620; font-size: 20px; }
+/* short phones: the board narrows a little so the call strip still fits under it */
+.drawscr .pad { width: min(100%, calc((100dvh - 350px) * 4 / 3)); align-self: center; flex: none; }
+.fkdraw .pad { width: min(100%, calc((100dvh - 300px) * 4 / 3)); align-self: center; flex: none; }

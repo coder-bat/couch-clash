@@ -4,6 +4,8 @@ import { sound } from './common/audio.js';
 import { avatarSVG, COLORS, CRITTERS } from './common/avatars.js';
 import { GAMES, ORDER, ICON, INK, BRUSH, REACTS, DOGS, drawDog, EMOTES } from './common/meta.js';
 import { fx, shake, countUp, speedo } from './phone-fx.js';
+import { CROWN_SVG, CREST } from './common/crown.js';
+import { eyesUpPad, cue } from './eyesup.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const root = $('#root');
@@ -39,15 +41,24 @@ function onMsg(m) {
 const meCol = () => (S ? COLORS[S.me.color % 16] : COLORS[prof.avatar % 16]);
 // Events that should land no matter which screen is up (the screen may already have moved on).
 function globalEv(m) {
-  if (m.k === 'passed') {
+  if (m.k === 'cue') cue(m.c, flash);
+  else if (m.k === 'passed') {
+    flash('#b6ff00', 420); fx.pop((m.answer || 'NAILED IT').toUpperCase(), fx.w / 2, fx.h * 0.2, '#B6FF00', 40);
+    fx.burst(fx.w / 2, fx.h * 0.2, { n: 26, colors: ['#B6FF00', '#fff', '#00FFA3'], speed: 600 });
+    sound.play('ding'); buzz(30);
+  } else if (m.k === 'thrown') {
     const f = document.createElement('div'); f.className = 'fly'; f.innerHTML = BOMB; document.body.appendChild(f);
     f.animate([{ transform: 'translateY(0) scale(1) rotate(0)', opacity: 1 }, { transform: 'translateY(-70vh) scale(.4) rotate(540deg)', opacity: 0 }], { duration: 650, easing: 'cubic-bezier(.5,0,.8,.4)' }).onfinish = () => f.remove();
-    flash('#b6ff00', 420); fx.pop((m.answer || 'PASSED').toUpperCase(), fx.w / 2, fx.h * 0.42, '#B6FF00', 40);
-    fx.burst(fx.w / 2, fx.h * 0.3, { n: 26, colors: ['#B6FF00', '#fff', '#00FFA3'], speed: 600 });
-    sound.play('pass'); buzz(30);
+    fx.pop(m.revenge ? 'REVENGE!' : `TO ${String(m.to || '').toUpperCase()}!`, fx.w / 2, fx.h * 0.42, m.revenge ? '#FF2E88' : '#B6FF00', m.revenge ? 58 : 36, 1.3);
+    if (m.revenge) { fx.confetti(60, ['#FF2E88', '#FFE600', '#fff']); sound.play('stamp'); }
+    sound.play('pass'); buzz(m.revenge ? [40, 30, 90] : 30);
   } else if (m.k === 'incoming') {
     flash('#ff4d4d', 500); shake(root, 14, 420); buzz([120, 40, 120]);
-    if (m.from) setTimeout(() => fx.pop(`FROM ${String(m.from).toUpperCase()}`, fx.w / 2, fx.h * 0.16, '#FF8A00', 26, 1.4), 120);
+    if (m.from) setTimeout(() => fx.pop(m.revenge ? `${String(m.from).toUpperCase()}’S REVENGE` : `FROM ${String(m.from).toUpperCase()}`, fx.w / 2, fx.h * 0.16, '#FF8A00', 26, 1.4), 120);
+  } else if (m.k === 'picked') {
+    const t = S?.game?.teams?.[m.team] || { name: m.team ? 'BLAZE' : 'VOLT', color: m.team ? '#FF2E88' : '#00E5FF' };
+    flash(t.color, 600); buzz([60, 40, 160]); sound.play('fanfare'); fx.confetti(110, [t.color, '#fff', '#FFE600']);
+    fx.pop(m.last ? 'LAST BUT NOT LEAST!' : 'PICKED!', fx.w / 2, fx.h * 0.25, t.color, m.last ? 34 : 64, 1.6);
   } else if (m.k === 'boom') {
     flash('#ffffff', 900); shake(root, 22, 700); buzz(600); sound.play('boom');
     fx.burst(fx.w / 2, fx.h * 0.35, { n: 60, colors: ['#FFE600', '#FF8A00', '#FF2020', '#fff'], speed: 900, size: 5, life: 0.9 });
@@ -82,6 +93,18 @@ document.addEventListener('click', (e) => {
   const all = b.parentElement.querySelectorAll('button'); all.forEach((x) => x.classList.add('cool')); setTimeout(() => all.forEach((x) => x.classList.remove('cool')), 600);
 });
 const emoteBar = (label = 'SHOUT AT THE TV') => `<div class="elabel">${label}</div><div class="emotes">${EMOTES.map(([w, c], i) => `<button data-e="${i}" style="--c:${c}">${w}</button>`).join('')}</div>`;
+// The night's leader wears the crown; everyone else sees what beating them is worth.
+function crownCard(s) {
+  const c = s.data?.crown; if (!c) return '';
+  return c.me ? `<div class="crowncard mine"><i>${CROWN_SVG}</i><div><b>YOU WEAR THE CROWN</b><span>Whoever beats you in a game takes ${c.bounty} of your points.</span></div></div>`
+    : `<div class="crowncard"><i>${CROWN_SVG}</i><div><b>${esc(c.name)} HAS THE CROWN</b><span>Win a game they play in and steal ${c.bounty} points.</span></div></div>`;
+}
+const stars = (n) => (n ? `<span class="stars">${'<i></i>'.repeat(Math.min(n, 6))}</span>` : '');
+function nightLine(s) {
+  if (!s.night || s.night < 2) return '';
+  const champ = s.me.score === 0 && s.phase === 'lobby';
+  return `<div class="nightline"><b>NIGHT ${s.night}</b>${stars(s.me.series)}<span>${s.me.series ? `${s.me.series} night${s.me.series > 1 ? 's' : ''} won` : 'No nights won yet'}${s.phase === 'lobby' ? (champ ? ' · champ starts from zero' : ' · head start +' + s.me.score) : ''}</span></div>`;
+}
 // Count-down timers go red and pulse for the last ten seconds.
 function setTimer(el, secs) {
   if (!el) return; const t = String(secs);
@@ -100,9 +123,9 @@ function keyOf(s) {
     if (!s.inGame || !s.game) return 'spectate';
     const g = s.game;
     if (s.gameId === 'scribble') return `scribble:${g.round}:${g.sub}:${g.role}:${g.got ? 1 : 0}`;
-    if (s.gameId === 'tug') return `tug:${g.round}:${g.sub}`;
+    if (s.gameId === 'tug') return `tug:${g.round}:${g.sub}${g.draft ? `:${g.draft.role}:${g.draft.myTurn ? 1 : 0}:${g.team}` : ''}`;
     if (s.gameId === 'zoomies') return `zoomies:${g.race}:${g.sub}`;
-    if (s.gameId === 'boom') return `boom:${g.round}:${g.sub}:${g.alive ? 1 : 0}:${g.holding ? 'h' + g.holding.label + g.holding.swapped : ''}`;
+    if (s.gameId === 'boom') return `boom:${g.round}:${g.sub}:${g.alive ? 1 : 0}:${g.holding ? 'h' + g.holding.label + g.holding.swapped + (g.holding.aim ? 'aim' : '') : ''}`;
   }
   return `${s.phase}:${s.isHost ? 'h' : ''}:${s.phase === 'intro' || s.phase === 'results' ? s.data.game : ''}`;
 }
@@ -138,7 +161,7 @@ function addMenu() {
 function pickView(s) {
   const k = keyOf(s);
   if (k === 'join') return viewJoin();
-  if (k === 'spectate') return viewInfo('WATCH THE TV', 'This game started before you joined. You’re in for the next one!');
+  if (k === 'spectate') return viewSpectate();
   if (s.phase === 'lobby') return viewLobby();
   if (s.phase === 'select') return viewSelect();
   if (s.phase === 'intro') return viewIntro();
@@ -147,6 +170,10 @@ function pickView(s) {
   if (s.phase === 'final') return viewFinal();
   if (s.phase === 'play') return ({ scribble: viewScribble, tug: viewTug, zoomies: viewZoomies, boom: viewBoom })[s.gameId](s);
   return viewInfo('…', '');
+}
+// Late joiners are not stuck staring at a wait screen: they cheer the TV like everyone else.
+function viewSpectate() {
+  return { build(el) { el.classList.add('center'); el.innerHTML = `<div class="hx">WATCH THE TV</div><div class="sub">This game started before you joined. You’re in for the next one. Until then, make some noise:</div>${emoteBar('CHEER FROM THE COUCH')}`; } };
 }
 function viewInfo(title, text) { return { build(el) { el.classList.add('center'); el.innerHTML = `<div class="hx">${esc(title)}</div><div class="sub">${esc(text)}</div>`; } }; }
 
@@ -188,7 +215,7 @@ function viewLobby() {
       el.classList.add('center');
       el.innerHTML = `<div class="sub" style="font-family:Bungee;letter-spacing:.15em;color:#b6ff00">YOU’RE IN!</div>
         <div class="me"><span class="av mine"></span><div class="nm"></div></div>
-        <div class="sub">Look at the TV. Tap your critter to change it.</div>
+        <div class="sub">Look at the TV. Tap your critter to change it.</div>${nightLine(s)}
         <div class="avgrid" style="display:none;width:100%"></div>
         <div class="hostbox" style="width:100%"></div>${emoteBar()}`;
       el.querySelector('.mine').onclick = () => {
@@ -221,7 +248,7 @@ function viewLobby() {
 function viewSelect() {
   return {
     build(el, s) {
-      if (!s.isHost) { el.classList.add('center'); el.innerHTML = `<div class="hx">PICKING A GAME</div><div class="sub">The host is choosing on their phone. Eyes on the TV!</div><div class="me"><span class="av">${avatarSVG(s.me.avatar, COLORS[s.me.color % 16])}</span></div><div class="pill">YOUR SCORE ${s.me.score}</div>${emoteBar()}`; return; }
+      if (!s.isHost) { el.classList.add('center'); el.innerHTML = `<div class="hx">PICKING A GAME</div><div class="sub">The host is choosing on their phone. Eyes on the TV!</div><div class="me"><span class="av">${avatarSVG(s.me.avatar, COLORS[s.me.color % 16])}</span></div><div class="pill">YOUR SCORE ${s.me.score}</div>${crownCard(s)}${emoteBar()}`; return; }
       el.style.overflowY = 'auto';
       el.innerHTML = `<div class="h">PICK THE NEXT GAME</div><div class="games">${ORDER.map((id) => { const g = GAMES[id]; return `<button class="gcard ${s.played.includes(id) ? 'done' : ''}" data-g="${id}" style="--c1:${g.c1}"><b>${g.name}</b><span>${esc(g.tag)}</span></button>`; }).join('')}</div>
         ${s.played.length ? '<button class="btn ghost fin">CROWN THE CHAMPION</button>' : ''}`;
@@ -264,11 +291,14 @@ function viewResults() {
       el.classList.add('center'); const d = s.data, g = GAMES[d.game];
       el.innerHTML = `<div class="sub" style="font-family:Bungee;color:${g.c1}">${g.name}</div><div class="bigrank">${ord(d.rank)}</div><div class="sub">of ${d.of}</div>
         ${medal(d.rank)}<div class="hx" style="color:#b6ff00">+<span class="cu">0</span></div><div class="sub">${esc(d.mine?.note || '')}</div>
+        ${d.bounty ? `<div class="bounty ${d.bounty.mine > 0 ? 'won' : d.bounty.mine < 0 ? 'lost' : ''}"><i>${CROWN_SVG}</i>${d.bounty.mine > 0 ? `BOUNTY! You took ${d.bounty.pts} off ${esc(d.bounty.from)}` : d.bounty.mine < 0 ? `${esc(d.bounty.to)} took ${d.bounty.pts} of your points` : `${esc(d.bounty.to)} stole ${d.bounty.pts} from ${esc(d.bounty.from)}`}</div>` : ''}
         ${s.isHost ? '<button class="btn next">SHOW STANDINGS</button>' : '<div class="sub muted">Standings coming up on the TV</div>'}${emoteBar()}`;
       const n = el.querySelector('.next'); if (n) n.onclick = () => host('next');
       rankIn(el.querySelector('.bigrank'));
       countUp(el.querySelector('.cu'), d.mine ? d.mine.pts : 0, 1100, 0, (k) => { if (k < 1 && Math.random() < 0.35) sound.play('tap'); });
       celebrate(d.rank);
+      if (d.bounty?.mine > 0) setTimeout(() => { fx.pop('BOUNTY!', fx.w / 2, fx.h * 0.2, '#FFE600', 60, 1.6); sound.play('coin'); buzz([40, 40, 120]); }, 1300);
+      if (d.bounty?.mine < 0) setTimeout(() => { shake(root, 10, 400); sound.play('nope'); buzz(200); }, 1300);
     },
   };
 }
@@ -277,7 +307,7 @@ function viewBoard() {
     build(el, s) {
       el.classList.add('center'); const d = s.data;
       el.innerHTML = `<div class="sub" style="font-family:Bungee;letter-spacing:.15em">OVERALL</div><div class="bigrank">${ord(d.rank)}</div><div class="hx"><span class="cu">0</span> PTS</div>
-        <div class="sub">${d.rank === 1 ? 'You’re leading. Don’t blow it.' : `${esc(d.leader)} is in front.`}</div>
+        <div class="sub">${d.rank === 1 ? 'You’re leading. Don’t blow it.' : `${esc(d.leader)} is in front.`}</div>${crownCard(s)}
         ${s.isHost ? `<button class="btn next">${s.played.length >= ORDER.length ? 'CROWN THE CHAMPION' : 'NEXT GAME'}</button>` : ''}${emoteBar()}`;
       const n = el.querySelector('.next'); if (n) n.onclick = () => host('next');
       rankIn(el.querySelector('.bigrank')); countUp(el.querySelector('.cu'), s.me.score, 1300);
@@ -292,7 +322,8 @@ function viewFinal() {
       el.innerHTML = `${d.rank === 1 ? '<div class="hx" style="color:#ffe600;text-shadow:0 0 20px #ffe600">CHAMPION OF THE COUCH!</div>' : '<div class="sub" style="font-family:Bungee">FINAL STANDINGS</div>'}
         <div class="me"><span class="av">${avatarSVG(s.me.avatar, COLORS[s.me.color % 16])}</span></div>
         <div class="bigrank">${ord(d.rank)}</div>${medal(d.rank)}<div class="hx"><span class="cu">0</span> PTS</div>
-        ${s.isHost ? '<button class="btn again">PLAY AGAIN</button><button class="btn ghost lob">BACK TO LOBBY</button>' : ''}${emoteBar('SAY SOMETHING')}`;
+        <div class="nightline"><b>NIGHT ${d.night || 1}</b>${stars(d.series)}<span>${d.series ? `${d.series} night${d.series > 1 ? 's' : ''} won` : 'No nights won yet'}</span></div>
+        ${s.isHost ? `<button class="btn again">RUN IT BACK</button><div class="sub muted" style="font-size:14px">Series wins are kept. Everyone but the champ starts the next night with a ${100} point head start.</div><button class="btn ghost lob">BACK TO LOBBY</button>` : '<div class="sub muted">The host can run it back. Series wins carry over.</div>'}${emoteBar('SAY SOMETHING')}`;
       const a = el.querySelector('.again'); if (a) { a.onclick = () => host('again'); el.querySelector('.lob').onclick = () => host('lobby'); }
       rankIn(el.querySelector('.bigrank')); countUp(el.querySelector('.cu'), s.me.score, 1800);
       celebrate(d.rank);
@@ -318,7 +349,7 @@ function viewScribble(s) {
   if (g.role === 'drawer' && g.sub === 'draw') return drawPad(g);
   if (g.role === 'guesser' && g.sub === 'draw' && !g.got) return guessPad();
   if (g.sub === 'reveal') return { build(el) { el.classList.add('center'); el.innerHTML = `<div class="sub">THE WORD WAS</div><div class="hx" style="color:#ffe600;text-shadow:0 0 18px #ffe600">${esc((g.word || '').toUpperCase())}</div><div class="pill">YOUR POINTS THIS GAME ${g.pts}</div>`; rankIn(el.querySelector('.hx')); } };
-  if (g.role === 'guesser' && g.got) return { build(el) { el.classList.add('center'); el.innerHTML = `<div class="hx" style="color:#b6ff00;text-shadow:0 0 18px #b6ff00">YOU GOT IT!</div><div class="sub">Sit back and watch the others sweat.</div><div class="pill">YOUR POINTS THIS GAME <span class="cu">0</span></div>`; countUp(el.querySelector('.cu'), g.pts, 900); } };
+  if (g.role === 'guesser' && g.got) return { build(el) { el.classList.add('center'); el.innerHTML = `<div class="hx" style="color:#b6ff00;text-shadow:0 0 18px #b6ff00">YOU GOT IT!</div><div class="sub">Sit back and watch the others sweat.</div><div class="pill">YOUR POINTS THIS GAME <span class="cu">0</span></div>${emoteBar('HECKLE THE ARTIST')}`; countUp(el.querySelector('.cu'), g.pts, 900); } };
   return { build(el) { el.classList.add('center'); el.innerHTML = `<div class="hx">${esc(g.drawerName)}</div><div class="sub">is picking a word to draw. Get ready to guess!</div><div class="pill">ROUND ${g.round + 1} OF ${g.rounds}</div>`; } };
 }
 function drawPad(g) {
@@ -437,56 +468,106 @@ function mashJuice(pad, heatEl, col) {
 const heatBar = () => `<div class="heat"><span class="sub" style="font-size:12px;letter-spacing:.1em">SPEED</span><div class="bar"><i></i></div><b>COLD</b></div>`;
 
 // ------------------------------------------------------------ TUG WARS
+const card = (c, cls = '') => `<button class="dcard ${cls}" data-id="${esc(c.id)}" style="--c:${COLORS[c.color % 16]}"><span class="av">${avatarSVG(c.avatar, COLORS[c.color % 16])}</span><b>${esc(c.name)}</b></button>`;
+function viewTugDraft(s) {
+  const g = s.game, d = g.draft;
+  return {
+    build(el) {
+      this.el = el;
+      if (d.role === 'captain' && d.myTurn) {
+        document.body.style.setProperty('--me2', g.color + '55');
+        el.innerHTML = `<div class="row"><span class="pill" style="background:${g.color};color:#0b0620">CAPTAIN · TEAM ${g.teamName}</span><span class="spacer"></span><span class="timer"></span></div>
+          <div class="hx" style="color:${g.color};text-shadow:0 0 18px ${g.color}">YOUR PICK!</div>
+          <div class="sub">Tap who you want on your team. Everyone can see you choose.</div>
+          <div class="dgrid">${d.pool.map((c) => card(c)).join('')}</div>`;
+        el.querySelector('.dgrid').onclick = (e) => {
+          const b = e.target.closest('.dcard'); if (!b || this.done) return; this.done = true;
+          input({ k: 'draft', id: b.dataset.id }); b.classList.add('chosen'); sound.play('coin'); buzz([30, 30, 80]);
+          const r = b.getBoundingClientRect(); fx.burst(r.left + r.width / 2, r.top + r.height / 2, { n: 40, colors: [g.color, '#fff', '#FFE600'], speed: 700 });
+        };
+        fx.pop('YOUR PICK', fx.w / 2, fx.h * 0.3, g.color, 44); sound.play('select');
+        el.querySelectorAll('.dcard').forEach((c, i) => c.animate([{ transform: 'scale(0) rotate(-12deg)' }, { transform: 'scale(1.1)' }, { transform: 'none' }], { duration: 400, delay: i * 40, easing: 'ease-out', fill: 'backwards' }));
+      } else if (d.role === 'captain') {
+        el.classList.add('center');
+        el.innerHTML = `<div class="crest big">${CREST[g.team](g.color)}</div><div class="hx" style="color:${g.color}">CAPTAIN ${g.teamName}</div><div class="sub">${esc(d.captain)} is picking. Your turn is next.</div><div class="mates"></div>`;
+      } else if (d.role === 'picked') {
+        el.classList.add('center');
+        document.body.style.setProperty('--me2', g.color + '55');
+        el.innerHTML = `<div class="crest big pop">${CREST[g.team](g.color)}</div><div class="hx" style="color:${g.color};text-shadow:0 0 18px ${g.color}">TEAM ${g.teamName}</div><div class="mates"></div>${emoteBar('TRASH TALK THE OTHER TEAM')}`;
+      } else {
+        el.classList.add('center');
+        el.innerHTML = `<div class="sub" style="font-family:Bungee;letter-spacing:.14em;color:#ffe600">SCHOOLYARD DRAFT</div><div class="hx">PICK ME!</div>
+          <div class="sub">The captains are choosing teams on the TV. Beg.</div>
+          <button class="btn plea"><span class="av">${avatarSVG(s.me.avatar, COLORS[s.me.color % 16])}</span>PICK ME! PICK ME!</button>
+          <div class="sub muted left"></div>`;
+        const b = el.querySelector('.plea');
+        b.onclick = () => { input({ k: 'plea' }); sound.play('pop'); buzz(15); b.animate([{ transform: 'rotate(-6deg) scale(1.06)' }, { transform: 'rotate(6deg) scale(1.06)' }, { transform: 'none' }], { duration: 300 }); fx.burst(fx.w / 2, b.getBoundingClientRect().top, { n: 12, colors: [meCol(), '#fff', '#FFE600'], speed: 420 }); };
+      }
+      this.update(s);
+    },
+    update(s2) {
+      const d2 = s2.game?.draft; if (!d2) return;
+      const t = this.el.querySelector('.timer'); if (t) setTimer(t, left(d2.ends));
+      const m = this.el.querySelector('.mates'); if (m) { const k = d2.mates.join('|'); if (m.dataset.k !== k) { m.dataset.k = k; m.innerHTML = d2.mates.map((n) => `<span class="pill">${esc(n)}</span>`).join(''); } }
+      const l = this.el.querySelector('.left'); if (l) l.textContent = `${d2.left} still waiting to be picked`;
+    },
+  };
+}
 function viewTug(s) {
   const g = s.game, col = g.color;
-  let pend = 0, timer = 0, taps = 0, juice = null, lastP = 0, mood = '';
+  if (g.sub === 'draft' && g.draft) return viewTugDraft(s);
+  let pend = 0, timer = 0, taps = 0, lastP = 0, mood = '', pad = null;
+  const sp = speedo();
   return {
     build(el) {
       document.body.style.setProperty('--me2', col + '55');
-      const T = g.teams || [], other = g.team === 0 ? 1 : 0;
       if (g.sub === 'ready' || g.sub === 'pull') {
-        el.innerHTML = `<div class="row"><span class="pill" style="background:${col};color:#0b0620">TEAM ${g.teamName}</span><span class="spacer"></span><span class="pill">ROUND ${g.round} · ${g.wins[0]}–${g.wins[1]}</span></div>
-          <div class="ropebar"><span class="end l" style="color:${g.team === 0 ? col : '#9d8fd6'}">${g.team === 0 ? 'YOU' : 'THEM'}</span><span class="end r" style="color:${g.team === 1 ? col : '#9d8fd6'}">${g.team === 1 ? 'YOU' : 'THEM'}</span><i style="left:50%"></i></div>
-          <div class="callout"></div>
-          <button class="mash" style="--bc:${col}" ${g.sub === 'ready' ? 'disabled' : ''}><span><span class="lbl">${g.sub === 'ready' ? 'GET READY' : 'TAP!'}</span><small class="n">${g.sub === 'ready' ? 'Thumbs on the button' : 'Smash it. Use both thumbs'}</small></span></button>
-          ${heatBar()}`;
-        const b = el.querySelector('.mash');
-        juice = mashJuice(b, el.querySelector('.heat'), col);
-        b.addEventListener('pointerdown', (e) => {
-          e.preventDefault(); if (S?.game?.sub !== 'pull') return;
-          pend++; taps++; b.classList.add('hit'); setTimeout(() => b.classList.remove('hit'), 60);
-          juice.hit(e); b.querySelector('.n').textContent = `${taps} taps`; buzz(8);
+        el.classList.add('full');
+        pad = eyesUpPad(el, {
+          color: col, crest: CREST[g.team](col), disabled: g.sub === 'ready',
+          title: g.sub === 'ready' ? 'GET READY' : 'PULL!', hint: `TEAM ${g.teamName} · watch the rope on the TV`,
+          onTap(e) {
+            if (S?.game?.sub !== 'pull') return;
+            pend++; taps++; sp.hit(); buzz(8);
+            if (taps % 2 === 0) sound.play('tap');
+            if (MILES[taps]) { fx.pop(MILES[taps], fx.w / 2, fx.h * 0.2, col, 34); sound.play('pop'); }
+            void e;
+          },
         });
-        timer = setInterval(() => { if (pend) { input({ k: 'tap', n: Math.min(12, pend) }); pend = 0; } }, 100);
+        pad.sub(g.sub === 'ready' ? 'Thumbs ready. Tap anywhere on the screen.' : '');
+        timer = setInterval(() => {
+          if (pend) { input({ k: 'tap', n: Math.min(12, pend) }); pend = 0; }
+          const r = sp.rate; pad.heat(r / 14); document.body.classList.toggle('fast', r >= 7);
+          pad.sub(S?.game?.sub === 'pull' ? (r >= 10 ? 'ON FIRE' : r >= 6 ? 'KEEP GOING' : 'FASTER!') : pad.el.querySelector('.ep-sub').textContent);
+        }, 100);
       } else {
         const won = g.last === g.team; el.classList.add('center');
-        el.innerHTML = `<div class="hx" style="color:${won ? '#b6ff00' : '#ff8080'}">${won ? 'ROUND WON!' : 'ROUND LOST'}</div><div class="sub">${g.wins[0]}–${g.wins[1]} · You tapped ${g.taps} times</div>`;
-        if (won) { flash(col); buzz([60, 40, 60]); fx.confetti(90, [col, '#fff', '#FFE600']); fx.pop('ROUND WON!', fx.w / 2, fx.h * 0.3, col, 46); sound.play('cheer'); }
-        else { shake(root, 10, 400); buzz(200); }
+        el.innerHTML = `<div class="crest big">${CREST[g.team](col)}</div><div class="hx" style="color:${won ? '#b6ff00' : '#ff8080'}">${won ? 'ROUND WON!' : 'ROUND LOST'}</div><div class="sub">${g.wins[0]}–${g.wins[1]} · You tapped ${g.taps} times</div>`;
+        if (won) { flash(col); fx.confetti(90, [col, '#fff', '#FFE600']); fx.pop('ROUND WON!', fx.w / 2, fx.h * 0.3, col, 46); sound.play('cheer'); }
+        else shake(root, 10, 400);
         rankIn(el.querySelector('.hx'));
       }
       this.el = el;
     },
-    update(s) {
-      const g2 = s.game; const b = this.el.querySelector('.mash');
-      if (b && g2.sub === 'pull' && b.disabled) { b.disabled = false; b.querySelector('.lbl').textContent = 'TAP!'; b.querySelector('.n').textContent = 'Smash it. Use both thumbs'; buzz(200); fx.pop('PULL!', fx.w / 2, fx.h * 0.45, col, 80, 0.9); b.animate([{ transform: 'scale(1.12)' }, { transform: 'none' }], { duration: 300 }); }
-      if (b && g2.sub === 'pull') b.classList.toggle('fin', left(g2.ends) <= 5);
+    update(s2) {
+      const g2 = s2.game; if (!pad) return;
+      if (g2.sub === 'pull' && pad.el.classList.contains('off')) { pad.enable(true); pad.title('PULL!'); pad.sub(''); buzz(200); fx.pop('PULL!', fx.w / 2, fx.h * 0.45, col, 80, 0.9); pad.el.animate([{ transform: 'scale(1.06)' }, { transform: 'none' }], { duration: 300 }); }
+      if (g2.sub === 'pull') pad.el.classList.toggle('fin', left(g2.ends) <= 5);
     },
+    // No rope on the phone any more. You feel the match instead: the edges glow and the phone buzzes
+    // when your team slips, so you look up at the TV to see how bad it is.
     event(m) {
-      if (!(m.t === 'g' && m.k === 'f') || !this.el) return;
-      const i = this.el.querySelector('.ropebar i'); if (i) i.style.left = (50 + m.p * 50) + '%';
+      if (!(m.t === 'g' && m.k === 'f') || !this.el || !pad) return;
       const mine = g.team === 0 ? -m.p : m.p; // > 0 means my team is winning
       const trend = g.team === 0 ? lastP - m.p : m.p - lastP; lastP = m.p;
       const md = mine < -0.25 ? 'bad' : mine > 0.25 ? 'good' : '';
       if (md !== mood) {
         mood = md; $('#vig').className = 'vig' + (md ? ' ' + md : '');
-        const c = this.el.querySelector('.callout');
-        if (c) { c.textContent = md === 'bad' ? 'HOLD ON! PULL HARDER!' : md === 'good' ? 'YOU’RE WINNING! KEEP GOING!' : ''; c.style.color = md === 'bad' ? '#ff4d4d' : '#b6ff00'; if (md) c.animate([{ transform: 'scale(1.4)' }, { transform: 'none' }], { duration: 250 }); }
-        if (md === 'bad') { shake(root, 8, 300); buzz([60, 30, 60]); }
+        if (md === 'bad') { pad.title('HOLD ON!'); buzz([60, 30, 60]); } else if (md === 'good') { pad.title('KEEP PULLING!'); buzz(30); } else pad.title('PULL!');
       }
-      if (mine < -0.6 && trend < 0) shake(this.el.querySelector('.ropebar'), 4, 200);
+      if (mine < -0.6 && trend < 0) shake(pad.el, 4, 200);
     },
-    exit() { clearInterval(timer); juice?.stop(); $('#vig').className = 'vig'; },
+    exit() { clearInterval(timer); document.body.classList.remove('fast'); $('#vig').className = 'vig'; },
   };
 }
 
@@ -549,8 +630,34 @@ function viewZoomies(s) {
 const BONE = '<svg viewBox="0 0 40 20"><path d="M8 4a4 4 0 0 1 7 2h10a4 4 0 1 1 7 4 4 4 0 1 1-7 4H15a4 4 0 1 1-7-4 4 4 0 0 1 0-6z"/></svg>';
 // ------------------------------------------------------------ TICK TICK BOOM
 const BOMB = `<svg class="bombimg" viewBox="0 0 100 100"><defs><radialGradient id="bg1" cx=".35" cy=".35"><stop offset="0" stop-color="#ff8080"/><stop offset="1" stop-color="#3a0000"/></radialGradient></defs><circle cx="46" cy="58" r="34" fill="url(#bg1)" stroke="#ff4d4d" stroke-width="3" style="filter:drop-shadow(0 0 10px #ff2020)"/><rect x="38" y="18" width="16" height="10" rx="2" fill="#2a2a36"/><path d="M46 18 Q56 4 72 10" stroke="#c8a878" stroke-width="4" fill="none"/><circle cx="74" cy="9" r="6" fill="#ffe600"><animate attributeName="r" values="4;8;4" dur=".25s" repeatCount="indefinite"/></circle></svg>`;
+// Right answer: you choose who gets the bomb. Left and right mean your neighbours around the ring on
+// the TV, so you can throw it without looking down; the faces below let you pick anyone (or get revenge).
+function viewBoomAim(s) {
+  const a = s.game.holding.aim;
+  const face = (c, cls) => (c ? `<button class="thr ${cls}" data-id="${esc(c.id)}" style="--c:${COLORS[c.color % 16]}"><span class="av">${avatarSVG(c.avatar, COLORS[c.color % 16])}</span><b>${esc(c.name)}</b></button>` : '<span></span>');
+  return {
+    build(el) {
+      el.innerHTML = `<div class="row"><span class="pill" style="background:#b6ff00;color:#0b0620">NAILED IT</span><span class="spacer"></span><span class="timer"></span></div>
+        <div class="hx aimh">WHO GETS IT?</div>
+        <div class="lr">${face(a.l, 'side l')}${face(a.r, 'side r')}</div>
+        <div class="elabel">OR THROW IT AT ANYONE</div>
+        <div class="anyone">${a.all.map((c) => face(c, 'mini' + (c.id === a.back ? ' back' : ''))).join('')}</div>`;
+      el.style.justifyContent = 'center';
+      el.onclick = (e) => {
+        const b = e.target.closest('.thr'); if (!b || this.done) return; this.done = true;
+        input({ k: 'throw', to: b.dataset.id }); b.classList.add('chosen'); buzz(40);
+        const r = b.getBoundingClientRect(); fx.burst(r.left + r.width / 2, r.top + r.height / 2, { n: 30, colors: ['#FFB000', '#FF2E88', '#fff'], speed: 700 });
+      };
+      el.querySelectorAll('.thr').forEach((c, i) => c.animate([{ transform: 'scale(0)' }, { transform: 'scale(1.1)' }, { transform: 'none' }], { duration: 300, delay: i * 30, fill: 'backwards' }));
+      sound.play('select'); buzz([30, 30, 30]);
+      this.el = el;
+    },
+    update(s2) { const t = this.el.querySelector('.timer'); const ends = s2.game?.holding?.aim?.ends; if (t && ends) setTimer(t, left(ends)); },
+  };
+}
 function viewBoom(s) {
   const g = s.game;
+  if (g.holding && g.holding.aim) return viewBoomAim(s);
   if (g.holding) return {
         build(el) {
       el.innerHTML = `<div class="bombscr" style="display:grid;gap:10px">${BOMB}<div class="prompt"><small>YOU’VE GOT THE BOMB! NAME…</small>${esc(g.holding.label.toUpperCase())}</div></div>
@@ -583,7 +690,7 @@ function viewBoom(s) {
         : g.sub === 'ready' ? `<div class="hx">ROUND ${g.round}</div><div class="sub">${g.aliveCount} left. If the bomb lands on you, name a thing that fits, fast.</div>`
         : g.sub === 'roundEnd' ? `<div class="hx" style="color:#b6ff00">${g.winner ? (g.winner === S.me.name ? 'YOU WIN!' : esc(g.winner) + ' WINS') : 'SURVIVED!'}</div><div class="sub">${g.aliveCount} still standing</div>`
         : `<div class="hx" style="color:#b6ff00">SAFE…</div><div class="sub">for now. The bomb is with ${esc((g.holders || []).join(' and '))}.</div>`;
-      el.innerHTML = `${status}<div class="reacts" style="width:100%">${REACTS.map(([w, c], i) => `<button data-r="${i}" style="--c:${c}">${w}</button>`).join('')}</div>`;
+      el.innerHTML = `${status}<div class="reacts" style="width:100%">${REACTS.map(([w, c], i) => `<button data-r="${i}" style="--c:${c}">${w}</button>`).join('')}</div>${!g.alive ? emoteBar('OR SHOUT SOMETHING') : ''}`;
       el.querySelector('.reacts').onclick = (e) => { const b = e.target.closest('button'); if (b) { input({ k: 'react', r: +b.dataset.r }); buzz(10); const r = b.getBoundingClientRect(); fx.pop(REACTS[+b.dataset.r][0], r.left + r.width / 2, r.top - 8, REACTS[+b.dataset.r][1], 24, 0.8); } };
       if (!g.alive && g.sub !== 'ready') buzz(300);
       this.el = el;

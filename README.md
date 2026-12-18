@@ -69,7 +69,7 @@ node server.js --bots 14 --demo   # the bots play the whole show while you watch
     <td width="50%" valign="top">
       <img src="docs/game-tug.jpg" alt="Tug Wars on the TV">
       <h3>🪢 Tug Wars</h3>
-      Team Volt against Team Blaze, one glowing rope. Hammer your phone's button as fast as you can to drag the rope over your line. Your phone tells you whether your team is winning or about to lose. Best of three.
+      Team Volt against Team Blaze, one glowing rope. With four or more players it opens with a live schoolyard draft: the two lowest scorers are captains and pick teams on the TV while everyone else begs from their phone. Then your whole phone becomes one big pull pad, so you can mash it while watching the rope on the TV. It buzzes when your team is slipping. Best of three, and the last pick gets a bonus if their team wins.
     </td>
   </tr>
   <tr>
@@ -81,12 +81,12 @@ node server.js --bots 14 --demo   # the bots play the whole show while you watch
     <td width="50%" valign="top">
       <img src="docs/game-boom.jpg" alt="Tick Tick Boom on the TV">
       <h3>💣 Tick Tick Boom</h3>
-      The bomb lands on you with a category, like "a fruit". Type something that fits to pass it on before the fuse runs out. Holding it when it blows? You're out. Last one standing wins.
+      The bomb lands on you with a category, like "a fruit". Type something that fits, then choose who gets it next: a neighbour, anyone in the ring, or straight back at whoever threw it to you for a revenge bonus. Holding it when it blows? You're out. Last one standing wins.
     </td>
   </tr>
 </table>
 
-Scores carry across games, and at the end the TV crowns a **Champion of the Couch**:
+Scores carry across games. The leader wears the crown, and anyone who beats them in a game steals a bounty off their score. When two players are neck and neck the standings call a grudge match. At the end the TV crowns a **Champion of the Couch**, and the host can tap **Run it back** for another night: everyone but the champ gets a head start, and nights won show as stars.
 
 <p align="center">
   <img src="docs/tv-podium.jpg" alt="The champion podium on the TV" width="92%">

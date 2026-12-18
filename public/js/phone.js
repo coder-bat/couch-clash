@@ -8,6 +8,7 @@ import { CROWN_SVG, CREST } from './common/crown.js';
 import { eyesUpPad, cue } from './eyesup.js';
 import { GAVEL_SVG, jarSVG, SLIP_SVG } from './common/court.js';
 import { MOLE_SVG, SHADES_SVG } from './common/mole.js';
+import { trophySVG, AWARD_COL, REEL_SVG } from './common/awards.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const root = $('#root');
@@ -145,6 +146,7 @@ function keyOf(s) {
     if (s.gameId === 'boom') return `boom:${g.round}:${g.sub}:${g.alive ? 1 : 0}:${g.holding ? 'h' + g.holding.label + g.holding.swapped + (g.holding.aim ? 'aim' : '') : ''}:${g.judge && !g.holding ? 'j' + g.judge.bomb + ':' + g.judge.win : ''}`;
   }
   if (s.phase === 'court') { const c = s.data.court || {}; return `court:${c.step}:${c.voted ? 1 : 0}:${s.isHost ? 'h' : ''}:${c.q}`; }
+  if (s.phase === 'reel') return `reel:${s.isHost ? 'h' : ''}`;
   return `${s.phase}:${s.isHost ? 'h' : ''}:${s.phase === 'intro' || s.phase === 'results' ? s.data.game : ''}`;
 }
 function render() {
@@ -187,6 +189,7 @@ function pickView(s) {
   if (s.phase === 'results') return viewResults();
   if (s.phase === 'court') return viewCourt(s);
   if (s.phase === 'scoreboard') return viewBoard();
+  if (s.phase === 'reel') return viewReel();
   if (s.phase === 'final') return viewFinal();
   if (s.phase === 'play') return ({ scribble: viewScribble, tug: viewTug, zoomies: viewZoomies, boom: viewBoom })[s.gameId](s);
   return viewInfo('…', '');
@@ -348,16 +351,68 @@ function viewFinal() {
       el.innerHTML = `${d.rank === 1 ? '<div class="hx" style="color:#ffe600;text-shadow:0 0 20px #ffe600">CHAMPION OF THE COUCH!</div>' : '<div class="sub" style="font-family:Bungee">FINAL STANDINGS</div>'}
         <div class="me"><span class="av">${avatarSVG(s.me.avatar, COLORS[s.me.color % 16])}</span></div>
         <div class="bigrank">${ord(d.rank)}</div>${medal(d.rank)}<div class="hx"><span class="cu">0</span> PTS</div>
-        <div class="nightline"><b>NIGHT ${d.night || 1}</b>${stars(d.series)}<span>${d.series ? `${d.series} night${d.series > 1 ? 's' : ''} won` : 'No nights won yet'}</span></div>
+        <div class="nightline"><b>NIGHT ${d.night || 1}</b>${stars(d.series)}<span>${d.series ? `${d.series} night${d.series > 1 ? 's' : ''} won` : 'No nights won yet'}</span></div>${myRecords(s)}
         ${s.isHost ? `<button class="btn again">RUN IT BACK</button><div class="sub muted" style="font-size:14px">Series wins are kept. Everyone but the champ starts the next night with a ${s.data.headStart || 100} point head start.</div><button class="btn ghost lob">BACK TO LOBBY</button>` : '<div class="sub muted">The host can run it back. Series wins carry over.</div>'}${emoteBar('SAY SOMETHING')}`;
       const a = el.querySelector('.again'); if (a) { a.onclick = () => host('again'); el.querySelector('.lob').onclick = () => host('lobby'); }
       rankIn(el.querySelector('.bigrank')); countUp(el.querySelector('.cu'), s.me.score, 1800);
       celebrate(d.rank);
+      if ((d.records || []).length) setTimeout(() => { fx.pop('NEW RECORD!', fx.w / 2, fx.h * 0.18, '#FF2E88', 44, 1.8); sound.play('stamp'); buzz([40, 30, 40, 30, 120]); }, 2200);
       if (d.rank === 1) { buzz([80, 60, 80, 60, 200]); let n2 = 0; this.iv = setInterval(() => { fx.fountain(fx.w * (0.2 + Math.random() * 0.6), fx.h, 40); if (++n2 % 3 === 0) fx.confetti(40); if (n2 > 14) clearInterval(this.iv); }, 700); }
     },
     exit() { clearInterval(this.iv);
     },
   };
+}
+
+// ------------------------------------------------------------ HIGHLIGHT REEL + HALL OF FAME (drop 3)
+// During the reel the phone stays quiet (eyes on the TV) until the TV hands you an award: then it flips
+// into a shiny trophy card. The server says when each of your awards is revealed, on the shared clock.
+function reelCard(a, big) {
+  const c = AWARD_COL[a.key] || '#FFE600';
+  return `<div class="pr-card${big ? ' big' : ''}" style="--k:${c}"><div class="pr-shine"></div><div class="pr-tro">${trophySVG(a.key)}</div><div class="pr-txt"><small>YOU WON</small><b>${esc(a.name)}</b><span>${esc(a.line)}</span></div></div>`;
+}
+function viewReel() {
+  return {
+    build(el, s) {
+      el.classList.add('center', 'preel');
+      el.innerHTML = `<div class="pr-bug"><i></i>HIGHLIGHT REEL</div><div class="pr-main"></div>
+        ${s.isHost ? '<button class="btn sm ghost pr-skip">SKIP AHEAD</button>' : ''}${emoteBar('REACT TO THE REPLAY')}`;
+      const sk = el.querySelector('.pr-skip'); if (sk) sk.onclick = () => host('next');
+      this.el = el; this.shown = -1; this.wait = '';
+      this.paint(s);
+      this.iv = setInterval(() => this.paint(S), 250);
+    },
+    update(s) { this.paint(s); },
+    paint(s) {
+      if (!s || s.phase !== 'reel' || !this.el) return;
+      const r = s.data.reel || {}, e = net.now() - (r.start || 0), mine = r.mine || [];
+      const got = mine.filter((a) => e >= a.at), main = this.el.querySelector('.pr-main');
+      if (!got.length) {
+        const w = e < (r.awardsAt || 0) ? 'roll' : 'awards';
+        if (w === this.wait && this.shown === 0) return;
+        this.wait = w; this.shown = 0;
+        main.innerHTML = `<div class="pr-wait"><div class="pr-reel">${REEL_SVG}</div><div class="hx">EYES ON<br>THE TV</div><div class="sub">${w === 'roll' ? 'The best bits of the night are rolling. Shout at the replays.' : 'The awards are on. Is one of them yours?'}</div></div>`;
+        return;
+      }
+      if (got.length === this.shown) return;
+      const fresh = this.shown >= 0;
+      this.shown = got.length;
+      main.innerHTML = `<div class="pr-cards">${got.slice().reverse().map((a, i) => reelCard(a, i === 0 && got.length === 1)).join('')}</div>`;
+      if (fresh) {
+        const c = AWARD_COL[got[got.length - 1].key] || '#FFE600';
+        flash(c, 600); sound.play('fanfare'); buzz([60, 40, 60, 40, 200]);
+        fx.confetti(130, [c, '#FFE600', '#FF2E88', '#fff']); setTimeout(() => fx.fountain(fx.w / 2, fx.h, 60), 300);
+        main.querySelector('.pr-card')?.animate([{ transform: 'rotateY(180deg) scale(.4)', opacity: 0 }, { transform: 'rotateY(-12deg) scale(1.06)', opacity: 1, offset: 0.7 }, { transform: 'none' }], { duration: 750, easing: 'cubic-bezier(.2,1.2,.4,1)' });
+      }
+    },
+    exit() { clearInterval(this.iv); this.el = null; },
+  };
+}
+// Final screen: a record you broke tonight goes into the hall of fame.
+function myRecords(s) {
+  const recs = s.data.records || []; if (!recs.length) return '';
+  const val = (r, v) => (r.unit === 's' ? `${v}s` : `${v} ${String(r.unit || '').toUpperCase()}`);
+  return recs.map((r) => `<div class="pr-rec"><small>NEW RECORD · HALL OF FAME</small><b>${esc(r.label)}</b><span>${esc(val(r, r.value))}${r.prev != null ? ` · beat ${esc(val(r, r.prev))}` : ''}</span></div>`).join('');
 }
 
 // ------------------------------------------------------------ SCRIBBLE

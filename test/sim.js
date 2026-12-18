@@ -9,7 +9,11 @@ const PORT = +(process.argv[2] || 8123);
 const N = +(process.argv[3] || 14);
 if (typeof WebSocket === 'undefined') { console.error('Needs Node 22+ (global WebSocket)'); process.exit(1); }
 
-const srv = spawn(process.execPath, [path.join(__dirname, '..', 'server.js'), '--port', String(PORT)], { stdio: ['ignore', 'pipe', 'pipe'] });
+// The hall of fame goes to a temp file, so a test run never writes into the repo.
+const HALL = path.join(require('os').tmpdir(), `cc-sim-hall-${process.pid}.json`);
+const cleanHall = () => { for (const f of [HALL, HALL + '.broken']) { try { require('fs').unlinkSync(f); } catch {} } };
+process.on('exit', cleanHall);
+const srv = spawn(process.execPath, [path.join(__dirname, '..', 'server.js'), '--port', String(PORT), '--hall', HALL], { stdio: ['ignore', 'pipe', 'pipe'] });
 let srvErr = '';
 srv.stderr.on('data', (d) => { srvErr += d; process.stderr.write('[server] ' + d); });
 const T0 = Date.now();
@@ -67,6 +71,8 @@ function finish() {
   const games = Object.keys(stats.results);
   let ok = games.length === 4;
   for (const g of games) { const rows = stats.results[g]; if (rows.length !== N) { ok = false; log('!! wrong row count', g, rows.length); } }
+  if (!stats.phases.includes('reel')) { ok = false; log('!! the highlight reel never played'); }
+  try { const h = JSON.parse(require('fs').readFileSync(HALL, 'utf8')); log('Hall of fame:', h.champs.length, 'champ(s),', Object.keys(h.records).join('/') || 'no records', ',', Object.keys(h.rivals).length, 'rivalries'); if (!h.champs.length) { ok = false; log('!! no champion saved to the hall'); } } catch (e) { ok = false; log('!! hall of fame not written', e.message); }
   if (srvErr) ok = false;
   log(ok ? 'PASS' : 'FAIL', 'games:', games.join(','), 'errors:', stats.errors.length);
   srv.kill(); process.exit(ok ? 0 : 1);

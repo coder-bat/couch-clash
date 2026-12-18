@@ -18,11 +18,23 @@ export const THEMES = {
   zoomies: { top: '#041409', mid: '#0f3d22', hor: '#b6ff00', grid: '#b6ff00', sun: ['#fff36b', '#ff8a00'], mtn: '#082414' },
   boom: { top: '#140303', mid: '#4a0b12', hor: '#ff4d4d', grid: '#ff4d4d', sun: ['#ffb000', '#ff2020'], mtn: '#250508' },
 };
+// Hall of fame bits on a lobby tile: the defending champ's crown and a title for returning names.
+const isDefending = (s, p) => !!(s.hall && s.hall.champId && s.hall.champId === p.id);
+function hallBits(s, p) {
+  const hl = s.hall; if (!hl) return '';
+  const champ = isDefending(s, p), t = (hl.titles || {})[p.id];
+  return `${champ ? `<span class="defcrown">${CROWN_SVG}</span>` : ''}${champ || t ? `<span class="hallttl${champ ? ' champ' : ''}">${esc(champ ? 'DEFENDING CHAMP' : t)}</span>` : ''}`;
+}
+const recVal = (r, v) => (r.unit === 's' ? `${v}s` : `${v} ${String(r.unit || '').toUpperCase()}`);
+function recordsHTML(recs) {
+  if (!recs || !recs.length) return '';
+  return `<div class="records"><h3>RECORDS BROKEN TONIGHT</h3>${recs.slice(0, 5).map((r, i) => `<div class="rec" style="animation-delay:${3.2 + i * 0.25}s"><small>${esc(r.label)}</small><b>${esc(r.name)} · <em>${esc(recVal(r, r.value))}</em></b><span>${r.prev != null ? `Old record: ${esc(recVal(r, r.prev))} by ${esc(r.prevName)}` : 'The first one in the hall of fame'}</span></div>`).join('')}</div>`;
+}
 function tileVars(ctx, p) { const c = ctx.col(p); return `--c:${c};--c2:${c}44;--c3:${c}66`; }
 
 // ---------------------------------------------------------------- LOBBY
 export function lobby(ctx) {
-  let el, key = '', qrUrl = '', tiles = [];
+  let el, key = '', qrUrl = '', tiles = [], factKey = '';
   const jar = houseJar(ctx);
   const TIPS = ['FOUR GAMES', 'UP TO 16 PLAYERS', 'NO APP TO INSTALL', 'SCRIBBLE SHOWDOWN', 'TUG WARS', 'ZOOMIES', 'TICK TICK BOOM', 'PHONES AT THE READY', 'TRASH TALK ENCOURAGED', 'WINNER GETS BRAGGING RIGHTS'];
   function drawQR(url) {
@@ -41,14 +53,16 @@ export function lobby(ctx) {
     el.querySelector('.letters').innerHTML = [...s.code].map((c, i) => `<span style="animation:popIn .5s ${i * 0.08}s both">${c}</span>`).join('');
     const ps = s.players.filter((p) => p.on);
     el.querySelector('.roster h2 span').textContent = `${ps.length}/16`;
-    const k = ps.map((p) => p.id + p.name + p.avatar + p.color + (p.host ? 'h' : '') + (p.crown ? 'c' : '') + p.series).join('|') + s.night;
+    const k = ps.map((p) => p.id + p.name + p.avatar + p.color + (p.host ? 'h' : '') + (p.crown ? 'c' : '') + p.series).join('|') + s.night + (s.hall ? JSON.stringify([s.hall.champId, s.hall.titles]) : '');
+    const facts = (s.hall && s.hall.facts) || [], fk = facts.join('|');
+    if (fk !== factKey) { factKey = fk; el.querySelector('.ticker').textContent = ([...facts, ...TIPS].join('  ✦  ') + '  ✦  ').repeat(2); }
     if (k !== key) {
       key = k;
       const grid = el.querySelector('.grid'); grid.innerHTML = '';
       tiles = [];
       for (let i = 0; i < 16; i++) {
         const p = ps[i];
-        const t = p ? h(`<div class="tile full" style="${tileVars(ctx, p)};animation-delay:0s"><div class="av" style="animation-delay:${-i * 0.37}s">${ctx.av(p)}</div><div class="nm">${esc(p.name)}</div>${p.host ? HOSTPILL : ''}${LEAD(p)}${STARS(p.series)}</div>`) : h(`<div class="tile empty"></div>`);
+        const t = p ? h(`<div class="tile full${isDefending(s, p) ? ' defending' : ''}${s.hall && (isDefending(s, p) || (s.hall.titles || {})[p.id]) ? ' titled' : ''}" style="${tileVars(ctx, p)};animation-delay:0s"><div class="av" style="animation-delay:${-i * 0.37}s">${ctx.av(p)}</div><div class="nm">${esc(p.name)}</div>${p.host ? HOSTPILL : ''}${isDefending(s, p) ? '' : LEAD(p)}${STARS(p.series)}${hallBits(s, p)}</div>`) : h(`<div class="tile empty"></div>`);
         if (p) t.dataset.id = p.id;
         grid.appendChild(t); tiles.push(t);
       }
@@ -293,10 +307,12 @@ export function final(ctx) {
         <div class="champ">${esc(champ?.name || '')}${champ && champ.series > 1 ? `<small>${champ.series} NIGHTS WON ${STARS(champ.series)}</small>` : ''}</div>
         <div class="podium" style="left:550px;top:230px;height:640px">${podiumHTML(ctx, board)}</div>
         <div class="others">${board.slice(3).map((b, i) => { const p = ctx.P(b.id); return `<div style="animation:slideUp .5s ${2.4 + i * 0.06}s both"><span style="color:#8f7fd0">${i + 4}</span><span class="av">${ctx.av(p)}</span>${esc(p?.name)} <span style="color:var(--yellow)">${b.score}</span></div>`; }).join('')}</div>
+        ${recordsHTML(s.data.records)}
         <div class="foot-hint" style="bottom:112px;font-size:22px;opacity:.85">Host can tap RUN IT BACK · night ${(s.night || 1) + 1} gives everyone else a ${s.headStart || 100} point head start</div></div>`);
       root.appendChild(el);
       ctx.sound.play('drumroll');
       setTimeout(() => { ctx.sound.play('fanfare'); ctx.sound.play('cheer'); ctx.fx.confetti(240); ctx.fx.shake(14, 0.5); }, 1800);
+      if ((s.data.records || []).length) setTimeout(() => { ctx.sound.play('stamp'); ctx.sound.play('coin'); ctx.fx.burst(1660, 300, { n: 60, colors: ['#FFE600', '#FF2E88', '#fff'], speed: 700, shape: 'spark' }); }, 3300);
       t = 0; nextFw = 2.4;
     },
     render(dt) {

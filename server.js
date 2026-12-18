@@ -13,9 +13,10 @@ const GAMES = {
   tug: require('./lib/games/tug'),
   zoomies: require('./lib/games/zoomies'),
   boom: require('./lib/games/boom'),
+  freeze: require('./lib/games/freeze'),
 };
-const MIN_PLAYERS = { scribble: 2, tug: 2, zoomies: 1, boom: 2 };
-const GAME_ORDER = ['scribble', 'tug', 'zoomies', 'boom'];
+const MIN_PLAYERS = { scribble: 2, tug: 2, zoomies: 1, boom: 2, freeze: 3 };
+const GAME_ORDER = ['scribble', 'tug', 'zoomies', 'boom', 'freeze'];
 
 const args = process.argv.slice(2);
 const argVal = (name, def) => { const i = args.indexOf(name); return i >= 0 && args[i + 1] ? args[i + 1] : def; };
@@ -36,6 +37,7 @@ const COURT_QS = {
   scribble: [{ q: 'BEST DRAWING?', title: 'MASTERPIECE' }, { q: 'WORST DRAWING?', title: 'BEAUTIFULLY TERRIBLE' }, { q: 'WHO GUESSED THE WEIRDEST STUFF?', title: 'WILDEST GUESSER' }, { q: 'SECRET ART SCHOOL GRADUATE?', title: 'TOP OF THE CLASS' }],
   tug: [{ q: 'WHO PULLED HARDEST?', title: 'BICEPS OF STEEL' }, { q: 'WHO WAS ALL TALK?', title: 'ALL TALK' }, { q: 'WHO WOULD YOU WANT ON A REAL ROPE?', title: 'FIRST PICK FOREVER' }, { q: 'LOUDEST TRASH TALKER?', title: 'MOUTH OF THE COUCH' }],
   boom: [{ q: 'WHO\'S A MENACE?', title: 'CERTIFIED MENACE' }, { q: 'WHO CHOKED HARDEST?', title: 'CHOKED IT' }, { q: 'COOLEST UNDER PRESSURE?', title: 'ICE IN THE VEINS' }, { q: 'WHO SHOULD NEVER HOLD A REAL BOMB?', title: 'BUTTERFINGERS' }],
+  freeze: [{ q: 'BEST DANCE MOVES?', title: 'DANCE MACHINE' }, { q: 'WHO WOULD MAKE THE BEST STATUE?', title: 'HUMAN STATUE' }, { q: 'SNEAKIEST TEMPTER?', title: 'AGENT OF CHAOS' }],
   zoomies: [{ q: 'GOODEST DOG?', title: 'GOODEST DOG' }, { q: 'WHO CHOKED HARDEST?', title: 'CHOKED IT' }, { q: 'WHO CHASED THE SQUIRREL?', title: 'SQUIRREL BRAIN' }, { q: 'ZOOMIEST ZOOMER?', title: 'MAXIMUM ZOOMIES' }],
 };
 // House words: the room's own secret words (Scribble) and bomb categories (Tick Tick Boom), added in the lobby.

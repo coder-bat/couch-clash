@@ -91,7 +91,7 @@ node server.js --bots 14 --demo   # the bots play the whole show while you watch
     </td>
     <td width="50%" valign="top">
       <h3>🧊 FREEZE!</h3>
-      Dance till the music dies, then don't move a muscle. Tap your phone to the beat while the music plays; when it cuts, thumb down and hold dead still. The phone looks the same either way, so you have to listen. Wobble and you're frozen into the DJ crew, who hype the floor and try to tempt the last dancers into moving. Needs 3 or more.
+      Musical statues, for real. Phones down: everyone gets up and dances while the penguin DJ plays. When the music cuts, the TV shows a pose (superhero, flamingo, little teapot...) and the whole room has to strike it and hold still. Then everyone votes on their phone for who moved, and the most-voted dancer is zapped into an ice cube. Iced players and anyone on the couch become ice judges and keep voting. The last few go into a pose-off, where the room crowns the best statue. Needs 3 or more.
     </td>
   </tr>
   <tr>

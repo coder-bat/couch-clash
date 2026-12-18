@@ -57,6 +57,9 @@ function globalEv(m) {
   } else if (m.k === 'incoming') {
     flash('#ff4d4d', 500); shake(root, 14, 420); buzz([120, 40, 120]);
     if (m.from) setTimeout(() => fx.pop(m.revenge ? `${String(m.from).toUpperCase()}’S REVENGE` : `FROM ${String(m.from).toUpperCase()}`, fx.w / 2, fx.h * 0.16, '#FF8A00', 26, 1.4), 120);
+  } else if (m.k === 'gotSnipped') {
+    shake(root, 10, 300); buzz([30, 20, 30]); sound.play('trip');
+    fx.pop(`SNIP! -1s`, fx.w / 2, fx.h * 0.1, '#E8F4FF', 30, 1.2); if (m.from) setTimeout(() => fx.pop(`FROM ${String(m.from).toUpperCase()}`, fx.w / 2, fx.h * 0.16, '#FF2E88', 18, 1.2), 100);
   } else if (m.k === 'picked') {
     const t = S?.game?.teams?.[m.team] || { name: m.team ? 'BLAZE' : 'VOLT', color: m.team ? '#FF2E88' : '#00E5FF' };
     flash(t.color, 600); buzz([60, 40, 160]); sound.play('fanfare'); fx.confetti(110, [t.color, '#fff', '#FFE600']);
@@ -131,7 +134,7 @@ function keyOf(s) {
     if (s.gameId === 'scribble') return `scribble:${g.round}:${g.sub}:${g.role}:${g.got ? 1 : 0}`;
     if (s.gameId === 'tug') return `tug:${g.round}:${g.sub}${g.draft ? `:${g.draft.role}:${g.draft.myTurn ? 1 : 0}:${g.team}` : ''}`;
     if (s.gameId === 'zoomies') return `zoomies:${g.race}:${g.sub}`;
-    if (s.gameId === 'boom') return `boom:${g.round}:${g.sub}:${g.alive ? 1 : 0}:${g.holding ? 'h' + g.holding.label + g.holding.swapped + (g.holding.aim ? 'aim' : '') : ''}`;
+    if (s.gameId === 'boom') return `boom:${g.round}:${g.sub}:${g.alive ? 1 : 0}:${g.holding ? 'h' + g.holding.label + g.holding.swapped + (g.holding.aim ? 'aim' : '') : ''}:${g.judge && !g.holding ? 'j' + g.judge.bomb + ':' + g.judge.win : ''}`;
   }
   if (s.phase === 'court') { const c = s.data.court || {}; return `court:${c.step}:${c.voted ? 1 : 0}:${s.isHost ? 'h' : ''}:${c.q}`; }
   return `${s.phase}:${s.isHost ? 'h' : ''}:${s.phase === 'intro' || s.phase === 'results' ? s.data.game : ''}`;
@@ -830,44 +833,211 @@ function viewBoomAim(s) {
     update(s2) { const t = this.el.querySelector('.timer'); const ends = s2.game?.holding?.aim?.ends; if (t && ends) setTimer(t, left(ends)); },
   };
 }
-function viewBoom(s) {
-  const g = s.game;
-  if (g.holding && g.holding.aim) return viewBoomAim(s);
-  if (g.holding) return {
-        build(el) {
-      el.innerHTML = `<div class="bombscr" style="display:grid;gap:10px">${BOMB}<div class="prompt"><small>YOU’VE GOT THE BOMB! NAME…</small>${esc(g.holding.label.toUpperCase())}</div></div>
+// Drop 2 "Talk": shout it, a judge rules on it, and the knocked-out crowd snips fuses.
+const GAVEL = '<svg class="gavel" viewBox="0 0 100 100"><rect x="10" y="80" width="50" height="13" rx="6" fill="#A259FF" stroke="#140a2e" stroke-width="5"/><g transform="rotate(-38 50 46)"><rect x="45" y="44" width="11" height="48" rx="5" fill="#C8874A" stroke="#140a2e" stroke-width="5"/><rect x="20" y="20" width="60" height="28" rx="9" fill="#FFB000" stroke="#140a2e" stroke-width="5"/><rect x="13" y="15" width="13" height="38" rx="6" fill="#FFE08A" stroke="#140a2e" stroke-width="5"/><rect x="74" y="15" width="13" height="38" rx="6" fill="#FFE08A" stroke="#140a2e" stroke-width="5"/><path d="M32 27 L58 27" stroke="#fff6" stroke-width="5" stroke-linecap="round"/></g></svg>';
+const SCISSORS = '<svg class="scis" viewBox="0 0 100 100" fill="none" stroke-linecap="round"><path d="M48 46 L95 20" stroke="#140a2e" stroke-width="15"/><path d="M48 54 L95 80" stroke="#140a2e" stroke-width="15"/><path d="M48 46 L95 20" stroke="#E8F4FF" stroke-width="8"/><path d="M48 54 L95 80" stroke="#E8F4FF" stroke-width="8"/><path d="M33 38 L55 57 M33 62 L55 43" stroke="#FF2E88" stroke-width="9"/><circle cx="22" cy="29" r="14" stroke="#FF2E88" stroke-width="9"/><circle cx="22" cy="71" r="14" stroke="#FF2E88" stroke-width="9"/><circle cx="50" cy="50" r="5" fill="#FFE600"/></svg>';
+const MEGA = '<svg class="mega" viewBox="0 0 100 100"><path d="M14 40 L46 26 L46 74 L14 60 Z" fill="#FFE600" stroke="#140a2e" stroke-width="6" stroke-linejoin="round"/><path d="M46 26 L82 10 L82 90 L46 74 Z" fill="#FF8A00" stroke="#140a2e" stroke-width="6" stroke-linejoin="round"/><path d="M22 62 L28 84 L40 84 L36 66" fill="#FFE600" stroke="#140a2e" stroke-width="6" stroke-linejoin="round"/><path d="M90 30 Q98 50 90 70" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round"><animate attributeName="opacity" values="1;.2;1" dur=".6s" repeatCount="indefinite"/></path></svg>';
+const htag = (on) => (on ? '<span class="htag">HOUSE</span>' : '');
+function stampPhone(text, col, sub = '') {
+  const d = document.createElement('div'); d.className = 'pstamp'; d.style.setProperty('--sc', col);
+  d.innerHTML = `${sub ? `<small>${esc(sub)}</small>` : ''}${esc(text)}`;
+  document.body.appendChild(d);
+  d.animate([{ transform: 'translate(-50%,-50%) scale(3) rotate(-14deg)', opacity: 0 }, { transform: 'translate(-50%,-50%) scale(.92) rotate(-8deg)', opacity: 1, offset: 0.35 }, { transform: 'translate(-50%,-50%) scale(1) rotate(-8deg)', opacity: 1, offset: 0.8 }, { transform: 'translate(-50%,-50%) scale(1.1) rotate(-8deg)', opacity: 0 }], { duration: 1300, easing: 'cubic-bezier(.2,.9,.3,1.2)' }).onfinish = () => d.remove();
+}
+// You've got the bomb: shout something that fits, out loud. The judge rules on it. Typing still works.
+function viewBoomHold(s) {
+  const g = s.game, h = g.holding;
+  return {
+    build(el) {
+      el.innerHTML = `<div class="bshout">
+        <div class="row bjrow">${htag(h.house)}<span class="spacer"></span><span class="jpill">${GAVEL}<b class="jn"></b></span></div>
+        <div class="bombscr bshead">${BOMB}<div class="prompt"><small>YOU’VE GOT THE BOMB! NAME…</small>${esc(h.label.toUpperCase())}</div></div>
+        <button class="shoutpad">${MEGA}<b>SHOUT IT!</b><small class="sp2"></small></button>
         <form class="row bf"><input class="t bi" maxlength="30" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" placeholder="TYPE IT FAST" enterkeyhint="send"><button class="btn sm" style="font-size:20px;padding:16px;--bc:#ffb000">PASS</button></form>
         <div class="fb sub" style="text-align:center;min-height:22px"></div>
-        ${g.holding.swapped ? '' : '<button class="btn ghost sm swap" style="align-self:center">STUCK? SWAP CATEGORY (ONCE)</button>'}`;
+        <div class="row bacts"><button class="btn ghost sm typei">TYPE INSTEAD</button><span class="spacer"></span>${h.swapped ? '' : '<button class="btn ghost sm swap">SWAP (ONCE)</button>'}</div>
+      </div>`;
+      this.el = el; this.typing = false;
       const f = el.querySelector('.bf'), i = el.querySelector('.bi');
       f.onsubmit = (e) => { e.preventDefault(); const v = i.value.trim(); if (!v) return; this.last = v; input({ k: 'answer', text: v }); i.value = ''; };
-      const sw = el.querySelector('.swap'); if (sw) sw.onclick = () => { input({ k: 'swap' }); i.focus(); };
-      i.focus(); setTimeout(() => i.focus(), 120);
+      const sw = el.querySelector('.swap'); if (sw) sw.onclick = () => { input({ k: 'swap' }); if (this.typing) i.focus(); };
+      el.querySelector('.typei').onclick = () => { this.chose = !this.typing; this.setTyping(!this.typing, true); };
+      const pad = el.querySelector('.shoutpad');
+      pad.onclick = (e) => {
+        const now = Date.now(); if (now - (this.shoutAt || 0) < 1200 || pad.classList.contains('wait')) return; this.shoutAt = now;
+        if (this.nojudge) { pad.animate([{ transform: 'translateX(-8px)' }, { transform: 'translateX(8px)' }, { transform: 'none' }], { duration: 220 }); buzz(60); this.setTyping(true, true); return; }
+        input({ k: 'shout' }); buzz([30, 30, 60]); sound.play('stamp');
+        fx.ring(e.clientX || fx.w / 2, e.clientY || fx.h / 2, '#FFE600', 160, 0.5, 10);
+        fx.burst(e.clientX || fx.w / 2, e.clientY || fx.h / 2, { n: 30, colors: ['#FFE600', '#FF8A00', '#fff'], speed: 700 });
+        pad.animate([{ transform: 'scale(.94)' }, { transform: 'scale(1.04)' }, { transform: 'none' }], { duration: 260 });
+      };
       buzz([100, 50, 100]); sound.play('fuse');
       el.querySelector('.bombimg').animate([{ transform: 'scale(0) rotate(-200deg)' }, { transform: 'scale(1.2) rotate(10deg)' }, { transform: 'none' }], { duration: 450, easing: 'ease-out' });
-      // heartbeat that speeds up when the fuse is short, plus sparks off the fuse
+      pad.animate([{ transform: 'scale(.6)', opacity: 0 }, { transform: 'scale(1.06)' }, { transform: 'none', opacity: 1 }], { duration: 420, delay: 120, easing: 'cubic-bezier(.2,1.4,.4,1)', fill: 'backwards' });
       const beat = () => { if (!this.el) return; const d = this.d; sound.play('tick'); buzz(d ? 25 : 12); this.el.querySelector('.prompt')?.animate([{ transform: 'scale(1.04)' }, { transform: 'none' }], { duration: 160 }); this.hb = setTimeout(beat, d ? 300 : 800); };
       this.hb = setTimeout(beat, 500);
       this.sp = setInterval(() => { const b = this.el?.querySelector('.bombimg'); if (!b) return; const r = b.getBoundingClientRect(); fx.burst(r.left + r.width * 0.74, r.top + r.height * 0.09, { n: this.d ? 5 : 2, colors: ['#FFE600', '#FF8A00', '#fff'], speed: 240, size: 2, life: 0.4, g: 500 }); }, 110);
-      this.el = el;
+      this.update(s);
     },
-    update(s) { const d = !!s.game?.holding?.danger; this.el.classList.toggle('danger-scr', d); $('#vig').className = 'vig' + (d ? ' bad' : ''); if (d && !this.d) { buzz([40, 40, 40, 40, 40]); fx.pop('HURRY!', fx.w / 2, fx.h * 0.12, '#FF4D4D', 34); } this.d = d; },
+    setTyping(on, focus) {
+      this.typing = on; const el = this.el; if (!el) return;
+      el.querySelector('.bshout').classList.toggle('typing', on);
+      el.querySelector('.typei').textContent = on ? (this.nojudge ? 'NO JUDGE FREE' : 'BACK TO SHOUTING') : 'TYPE INSTEAD';
+      el.querySelector('.typei').disabled = on && this.nojudge;
+      if (on && focus) { const i = el.querySelector('.bi'); i.focus(); setTimeout(() => i.focus(), 100); }
+    },
+    update(s2) {
+      const h2 = s2.game?.holding; if (!h2 || !this.el) return;
+      const d = !!h2.danger; this.el.classList.toggle('danger-scr', d); $('#vig').className = 'vig' + (d ? ' bad' : '');
+      if (d && !this.d) { buzz([40, 40, 40, 40, 40]); fx.pop('HURRY!', fx.w / 2, fx.h * 0.12, '#FF4D4D', 34); }
+      this.d = d;
+      const nj = !h2.judge;
+      if (nj !== this.nojudge) {
+        this.nojudge = nj;
+        this.el.querySelector('.jpill').classList.toggle('none', nj);
+        this.el.querySelector('.shoutpad').classList.toggle('off', nj);
+        if (nj) { this.setTyping(true, true); const fb = this.el.querySelector('.fb'); fb.textContent = 'No judge free right now: type it!'; fb.style.color = '#ffb000'; }
+        else if (this.typing && !this.chose) this.setTyping(false);
+      }
+      const jn = this.el.querySelector('.jn'); const jt = nj ? 'NO JUDGE' : 'JUDGE ' + h2.judge; if (jn.textContent !== jt) jn.textContent = jt;
+      const pad = this.el.querySelector('.shoutpad'), sp2 = this.el.querySelector('.sp2');
+      const setT = (e, t) => { if (e.textContent !== t) e.textContent = t; };
+      if (h2.waiting && !pad.classList.contains('wait')) sound.play('drumroll');
+      pad.classList.toggle('wait', !!h2.waiting);
+      setT(pad.querySelector('b'), h2.waiting ? 'JUDGE SAYS…' : 'SHOUT IT!');
+      setT(sp2, h2.waiting ? (h2.typed ? `“${h2.typed.toUpperCase()}” is with ${h2.judge}` : `${h2.judge} is deciding. Keep shouting!`) : (h2.house ? `Say it out loud, then tap. ${h2.judge || 'The judge'} decides.` : `Say it out loud, then tap so ${h2.judge || 'the judge'} rules`));
+    },
     event(m) {
       const fb = this.el?.querySelector('.fb'); if (!fb) return;
-      if (m.k === 'nope') { fb.textContent = m.why === 'used' ? 'Already said! Try another' : `Hmm, “${(this.last || '').toUpperCase()}” doesn’t count`; fb.style.color = '#ff8080'; this.el.querySelector('.bf').classList.add('shake'); setTimeout(() => this.el?.querySelector('.bf')?.classList.remove('shake'), 400); buzz(60); sound.play('nope'); }
+      if (m.k === 'nope') {
+        fb.textContent = m.why === 'used' ? 'Already said! Try another' : `Hmm, “${(this.last || '').toUpperCase()}” doesn’t count`; fb.style.color = '#ff8080';
+        this.el.querySelector('.bf').classList.add('shake'); setTimeout(() => this.el?.querySelector('.bf')?.classList.remove('shake'), 400); buzz(60); sound.play('nope');
+      } else if (m.k === 'toJudge') { fb.textContent = `Sent to ${m.judge || 'the judge'}. Fingers crossed…`; fb.style.color = '#ffe600'; sound.play('pop'); }
+      else if (m.k === 'nojudge') { this.chose = true; this.setTyping(true, true); fb.textContent = 'No judge free right now: type it!'; fb.style.color = '#ffb000'; }
+      else if (m.k === 'judged' && !m.yes) {
+        stampPhone(m.why === 'used' ? 'ALREADY SAID!' : 'OVERRULED!', '#FF4D4D', `${m.judge || 'THE JUDGE'} SAYS NO`);
+        shake(root, 16, 450); buzz([200, 60, 200]); sound.play('nope'); setTimeout(() => sound.play('stamp'), 120);
+        fb.textContent = 'Overruled! Try another one'; fb.style.color = '#ff8080';
+      }
     },
     exit() { clearTimeout(this.hb); clearInterval(this.sp); this.el = null; $('#vig').className = 'vig'; },
   };
+}
+// You're the judge: did they name a thing that fits? Big YES / NO, taps ignored for a beat so a thumb
+// already on the glass can't rule by accident.
+function viewBoomJudge(s) {
+  const j = s.game.judge, c = j.holder || {}, col = COLORS[(c.color || 0) % 16];
+  return {
+    build(el) {
+      el.innerHTML = `<div class="jcard" style="--hc:${col}">
+        <div class="jhead">${GAVEL}<span>YOU’RE THE JUDGE</span></div>
+        <div class="jface"><span class="av">${avatarSVG(c.avatar || 0, col)}</span>${BOMB}</div>
+        <div class="jq">DID <b>${esc(c.name || '')}</b> NAME<span class="jcat">${htag(j.house)}${esc(j.label.toUpperCase())}?</span></div>
+        ${j.text ? `<div class="jtext"><small>THEY TYPED</small>“${esc(j.text.toUpperCase())}”</div>` : '<div class="jshout"><b>THEY SAY THEY SAID IT!</b><span>Listen up: only you decide.</span></div>'}
+        <div class="jbtns"><button class="jb yes" data-y="1">YES</button><button class="jb no" data-y="0">NO</button></div>
+      </div>`;
+      this.el = el; this.armAt = Date.now() + 400; this.sent = false;
+      el.querySelector('.jbtns').onclick = (e) => {
+        const b = e.target.closest('.jb'); if (!b || b.disabled || this.sent) return;
+        const j2 = S?.game?.judge; if (!j2 || Date.now() < this.armAt || net.now() < j2.opens) return;
+        this.sent = true; const yes = b.dataset.y === '1';
+        input({ k: 'verdict', bomb: j2.bomb, win: j2.win, yes });
+        el.querySelectorAll('.jb').forEach((x) => (x.disabled = true)); b.classList.add('picked');
+        const r = b.getBoundingClientRect();
+        fx.burst(r.left + r.width / 2, r.top + r.height / 2, { n: 40, colors: yes ? ['#B6FF00', '#fff', '#00FFA3'] : ['#FF4D4D', '#fff', '#FF8A00'], speed: 800 });
+        stampPhone(yes ? 'YES!' : 'OVERRULED!', yes ? '#B6FF00' : '#FF4D4D', 'THE JUDGE SAYS'); sound.play('stamp'); buzz(yes ? [40, 30, 80] : [160]);
+        el.querySelector('.gavel')?.animate([{ transform: 'rotate(0)' }, { transform: 'rotate(-40deg)' }, { transform: 'rotate(12deg)' }, { transform: 'none' }], { duration: 380 });
+        setTimeout(() => { if (this.el) { this.sent = false; } }, 1500); // the card normally closes or moves on; if not, let them rule again
+      };
+      el.querySelector('.jcard').animate([{ transform: 'scale(.4) rotate(-6deg)', opacity: 0 }, { transform: 'scale(1.05) rotate(1deg)', opacity: 1 }, { transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.2,1.4,.4,1)' });
+      sound.play('creak'); buzz([40, 40, 40]);
+      this.update(s);
+    },
+    update(s2) {
+      const j2 = s2.game?.judge; if (!j2 || !this.el) return;
+      const armed = Date.now() >= this.armAt && net.now() >= j2.opens;
+      this.el.querySelectorAll('.jb').forEach((x) => { if (!this.sent) x.disabled = !armed; });
+      const sh = this.el.querySelector('.jshout');
+      if (sh) { const on = !!j2.shout; if (on && !sh.classList.contains('on')) { buzz([80, 40, 80]); sound.play('drumroll'); } sh.classList.toggle('on', on); }
+      if (!armed && !this.rearm) this.rearm = setTimeout(() => { this.rearm = null; if (this.el) this.update(S); }, 120);
+    },
+    exit() { clearTimeout(this.rearm); this.el = null; },
+  };
+}
+// Knocked out, still in it: snip the fuses, boo the judge, heckle.
+function viewBoomOut(s) {
+  const g = s.game;
+  return {
+    build(el) {
+      el.classList.add('center', 'bout');
+      el.innerHTML = `<div class="hx" style="color:#ff4d4d">BOOM.</div><div class="sub">You’re out${g.place ? ` in ${ord(g.place)} place` : ''}. You’ve still got a job:</div>
+        <div class="snipbox"><div class="sniph">${SCISSORS}<b>SNIP THE FUSE</b></div><div class="snips"></div><div class="snipnote sub"></div></div>
+        <button class="btn sm boob" style="--bc:#FF8A00">BOO THE JUDGE</button>
+        <div class="reacts" style="width:100%">${REACTS.map(([w, c], i) => `<button data-r="${i}" style="--c:${c}">${w}</button>`).join('')}</div>${emoteBar('OR SHOUT SOMETHING')}`;
+      this.el = el;
+      el.querySelector('.reacts').onclick = (e) => { const b = e.target.closest('button'); if (b) { input({ k: 'react', r: +b.dataset.r }); buzz(10); const r = b.getBoundingClientRect(); fx.pop(REACTS[+b.dataset.r][0], r.left + r.width / 2, r.top - 8, REACTS[+b.dataset.r][1], 24, 0.8); } };
+      el.querySelector('.snips').onclick = (e) => {
+        const b = e.target.closest('.snipbtn'); const sn = S?.game?.snip; if (!b || !sn) return;
+        if (net.now() < sn.ready || Date.now() - (this.tapAt || 0) < 500) { b.animate([{ transform: 'translateX(-6px)' }, { transform: 'translateX(6px)' }, { transform: 'none' }], { duration: 200 }); buzz(20); return; }
+        this.tapAt = Date.now(); input({ k: 'snip', to: b.dataset.id });
+        const r = b.getBoundingClientRect(); fx.burst(r.left + r.width / 2, r.top + r.height * 0.3, { n: 30, colors: ['#E8F4FF', '#FF2E88', '#FFE600'], speed: 600 });
+        b.querySelector('.scis')?.animate([{ transform: 'rotate(0) scale(1)' }, { transform: 'rotate(-25deg) scale(1.4)' }, { transform: 'rotate(10deg) scale(1.2)' }, { transform: 'none' }], { duration: 400 });
+      };
+      el.querySelector('.boob').onclick = () => {
+        const bo = S?.game?.boo; if (!bo || this.booSeq === bo.seq) return; this.booSeq = bo.seq;
+        input({ k: 'boo' }); sound.play('nope'); buzz([30, 30, 30]); fx.pop('BOOOO!', fx.w / 2, fx.h * 0.5, '#FF8A00', 40);
+      };
+      const seen = `${g.round}:${g.place}`; if (g.sub !== 'ready' && viewBoomOut.seen !== seen) buzz(300); viewBoomOut.seen = seen; // once, not every time a judge card closes
+      const loop = () => { this.ring(); this.raf = requestAnimationFrame(loop); }; this.raf = requestAnimationFrame(loop);
+      this.update(s);
+    },
+    ring() {
+      const sn = S?.game?.snip; if (!sn || !this.el) return;
+      const p = Math.max(0, Math.min(1, 1 - (sn.ready - net.now()) / sn.cd)), ready = p >= 1;
+      this.el.querySelectorAll('.snipbtn').forEach((b) => { b.style.setProperty('--p', p.toFixed(3)); b.classList.toggle('ready', ready); });
+      if (ready && this.wasReady === false) { buzz(25); sound.play('pop'); }
+      this.wasReady = ready;
+      const note = this.el.querySelector('.snipnote'); const t = ready ? 'Tap a face: -1 second off their fuse' : `Sharpening… ${Math.ceil((sn.ready - net.now()) / 1000)}s`;
+      if (note.textContent !== t) note.textContent = t;
+    },
+    update(s2) {
+      const g2 = s2.game; if (!g2 || !this.el) return;
+      const sn = g2.snip, box = this.el.querySelector('.snipbox');
+      box.classList.toggle('off', !sn || !sn.targets.length);
+      const key = sn ? sn.targets.map((t) => t.id + (t.danger ? '!' : '')).join('|') : '';
+      if (key !== this.key) {
+        this.key = key;
+        const wrap = this.el.querySelector('.snips');
+        wrap.innerHTML = sn ? sn.targets.map((t) => `<button class="snipbtn${t.danger ? ' hot' : ''}" data-id="${esc(t.id)}" style="--c:${COLORS[(t.color || 0) % 16]}"><span class="av">${avatarSVG(t.avatar || 0, COLORS[(t.color || 0) % 16])}</span>${SCISSORS}<b>${esc(t.name || '')}</b></button>`).join('') : '';
+        if (!sn) this.el.querySelector('.snipnote').textContent = g2.sub === 'ready' ? 'Next round: get your scissors ready' : '';
+        wrap.querySelectorAll('.snipbtn').forEach((b, i) => b.animate([{ transform: 'scale(0)' }, { transform: 'scale(1.1)' }, { transform: 'none' }], { duration: 300, delay: i * 40, fill: 'backwards' }));
+      }
+      const bo = g2.boo, boob = this.el.querySelector('.boob');
+      const show = !!bo && this.booSeq !== bo.seq && net.now() < bo.until;
+      if (show && !boob.classList.contains('on')) { boob.textContent = `BOO ${bo.judge.slice(0, 12)}!`; boob.animate([{ transform: 'scale(0)' }, { transform: 'scale(1.15)' }, { transform: 'none' }], { duration: 300 }); }
+      boob.classList.toggle('on', show);
+    },
+    event(m) {
+      if (m.k === 'snipped') { fx.pop(`SNIP! ${String(m.to || '').toUpperCase()} -1s`, fx.w / 2, fx.h * 0.3, '#E8F4FF', 30, 1.2); sound.play('trip'); buzz([20, 20, 60]); }
+      else if (m.k === 'nope' && m.why === 'snip') fx.pop('TOO SHORT TO SNIP!', fx.w / 2, fx.h * 0.3, '#FF8A00', 26, 1);
+    },
+    exit() { cancelAnimationFrame(this.raf); this.el = null; },
+  };
+}
+function viewBoom(s) {
+  const g = s.game;
+  if (g.holding && g.holding.aim) return viewBoomAim(s);
+  if (g.holding) return viewBoomHold(s);
+  if (g.judge) return viewBoomJudge(s);
+  if (!g.alive) return viewBoomOut(s);
   return {
     build(el) {
       el.classList.add('center');
-      const status = !g.alive ? `<div class="hx" style="color:#ff4d4d">BOOM.</div><div class="sub">You’re out${g.place ? ` in ${ord(g.place)} place` : ''}. Heckle from the sidelines:</div>`
-        : g.sub === 'ready' ? `<div class="hx">ROUND ${g.round}</div><div class="sub">${g.aliveCount} left. If the bomb lands on you, name a thing that fits, fast.</div>`
+      const status = g.sub === 'ready' ? `<div class="hx">ROUND ${g.round}</div><div class="sub">${g.aliveCount} left. If the bomb lands on you, shout a thing that fits, fast.</div>`
         : g.sub === 'roundEnd' ? `<div class="hx" style="color:#b6ff00">${g.winner ? (g.winner === S.me.name ? 'YOU WIN!' : esc(g.winner) + ' WINS') : 'SURVIVED!'}</div><div class="sub">${g.aliveCount} still standing</div>`
         : `<div class="hx" style="color:#b6ff00">SAFE…</div><div class="sub">for now. The bomb is with ${esc((g.holders || []).join(' and '))}.</div>`;
-      el.innerHTML = `${status}<div class="reacts" style="width:100%">${REACTS.map(([w, c], i) => `<button data-r="${i}" style="--c:${c}">${w}</button>`).join('')}</div>${!g.alive ? emoteBar('OR SHOUT SOMETHING') : ''}`;
+      el.innerHTML = `${status}<div class="reacts" style="width:100%">${REACTS.map(([w, c], i) => `<button data-r="${i}" style="--c:${c}">${w}</button>`).join('')}</div>`;
       el.querySelector('.reacts').onclick = (e) => { const b = e.target.closest('button'); if (b) { input({ k: 'react', r: +b.dataset.r }); buzz(10); const r = b.getBoundingClientRect(); fx.pop(REACTS[+b.dataset.r][0], r.left + r.width / 2, r.top - 8, REACTS[+b.dataset.r][1], 24, 0.8); } };
-      if (!g.alive && g.sub !== 'ready') buzz(300);
       this.el = el;
     },
     update(s) { /* holders text refreshes via key when bombs move */ const sub = this.el.querySelector('.sub'); if (s.game.alive && s.game.sub === 'live' && sub) sub.textContent = `for now. The bomb is with ${(s.game.holders || []).join(' and ')}.`; },

@@ -85,7 +85,8 @@ function drawGun(x, flag, text, flagCol = '#FF2E88') {
     x.beginPath(); x.moveTo(92, 0); x.lineTo(92 + L, 0); x.strokeStyle = INK; x.lineWidth = 6; x.stroke(); x.strokeStyle = '#fff'; x.lineWidth = 2.5; x.stroke();
     x.save(); x.translate(92 + L, 0); x.rotate(Math.sin(flag * 18) * 0.12 * (1 - flag * 0.5));
     x.fillStyle = '#fff'; x.strokeStyle = INK; x.lineWidth = 5; x.beginPath(); x.roundRect(0, -46, 150, 52, 6); x.fill(); x.stroke();
-    x.font = '34px Bungee'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = flagCol; x.fillText(text, 75, -19);
+    x.font = '34px Bungee'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = flagCol;
+    { const m = x.getTransform(); if (m.a * m.d - m.b * m.c < 0) { x.save(); x.translate(75, -19); x.scale(-1, 1); x.fillText(text, 0, 0); x.restore(); } else x.fillText(text, 75, -19); } // read right way round on the mirrored side
     x.restore();
     x.lineWidth = 5; x.strokeStyle = INK;
   }
